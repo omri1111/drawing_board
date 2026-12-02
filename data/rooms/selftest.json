@@ -1,0 +1,69 @@
+{
+  "roomId": "selftest",
+  "schemaVersion": 1,
+  "updatedAt": 1796063153938,
+  "settingsVersion": 2,
+  "settings": {
+    "drawingEnabled": false,
+    "boardWidth": 1600,
+    "boardHeight": 1000,
+    "backgroundColor": "#ffffff"
+  },
+  "studentLinks": [],
+  "objects": {
+    "obj2": {
+      "id": "obj2",
+      "type": "text",
+      "version": 1,
+      "layer": "fg-stickers",
+      "zIndex": 2,
+      "transform": {
+        "x": 50,
+        "y": 50,
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "style": {
+        "fill": "#1e293b",
+        "fontSize": 36
+      },
+      "data": {
+        "text": "תפוח / яблоко / apple"
+      },
+      "updatedBy": "devT",
+      "updatedAt": 1796063153714
+    },
+    "teacherWhilePaused": {
+      "id": "teacherWhilePaused",
+      "type": "rect",
+      "version": 1,
+      "layer": "drawing",
+      "zIndex": 4,
+      "transform": {
+        "x": 20,
+        "y": 20,
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "style": {
+        "stroke": "#2563eb",
+        "strokeWidth": 4
+      },
+      "data": {
+        "width": 100,
+        "height": 60
+      },
+      "updatedBy": "devT",
+      "updatedAt": 1796063153939
+    }
+  },
+  "tombstones": {
+    "obj1": {
+      "deletedAt": 1796063153634,
+      "deletedBy": "devT",
+      "version": 3
+    }
+  }
+}

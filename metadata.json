@@ -1,0 +1,6 @@
+{
+  "name": "Draw & Learn",
+  "description": "Collaborative classroom drawing board with real-time WebSocket sync and multilingual picture stickers for language teachers and kids.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

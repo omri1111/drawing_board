@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Draw &amp; Learn — 10 Ranked Interface Styles</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/styles-gallery.css" />
+  </head>
+  <body>
+    <header class="page-header">
+      <a href="/draw.html?st=maya&role=admin" class="header-brand">Draw &amp; Learn</a>
+      <nav class="header-nav" aria-label="Style filters">
+        <button type="button" class="nav-filter is-active" data-filter="all">All 10 Styles</button>
+        <button type="button" class="nav-filter" data-filter="top">Top 3 Picks</button>
+        <button type="button" class="nav-filter" data-filter="kids">Best for Young Kids</button>
+        <button type="button" class="nav-filter" data-filter="minimal">Maximum Canvas</button>
+      </nav>
+      <a href="/draw.html?st=maya&role=admin" class="header-cta">Back to Board</a>
+    </header>
+
+    <main class="page-main">
+      <section class="intro-section">
+        <h1 class="page-title">10 Interface Styles Ranked for Kids Language Learning</h1>
+        <p class="page-subtitle">
+          Each style compares button feel, toolbar layout, menu clarity, and sticker contrast—ordered from #1 most effective for language lessons to #10 specialty styles. Click any preview to inspect full size.
+        </p>
+      </section>
+
+      <section id="styles-list" class="styles-list" aria-label="Ranked interface styles"></section>
+    </main>
+
+    <!-- Fullscreen Inspection Lightbox -->
+    <div id="lightbox" class="lightbox is-hidden" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+      <div class="lightbox-card">
+        <div class="lightbox-head">
+          <div>
+            <h2 id="lightbox-title" class="lightbox-title"></h2>
+            <p id="lightbox-meta" class="lightbox-meta"></p>
+          </div>
+          <button id="btn-lightbox-close" type="button" class="close-btn" aria-label="Close preview">Close</button>
+        </div>
+        <div id="lightbox-body" class="lightbox-body"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/js/styles-gallery.js"></script>
+  </body>
+</html>

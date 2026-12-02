@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Draw &amp; Learn — Classroom Whiteboard</title>
+    <meta
+      name="description"
+      content="Collaborative classroom drawing board with real-time sync and multilingual picture stickers for teachers and kids."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Rubik:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/draw.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Top Bar -->
+      <header class="topbar" role="banner">
+        <div class="topbar-left">
+          <button
+            id="btn-mobile-tools"
+            class="icon-btn mobile-only"
+            type="button"
+            aria-label="Toggle drawing tools"
+            title="Drawing tools"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 19l7-7 3 3-7 7-3-3zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5zM2 2l7.586 7.586"
+              />
+            </svg>
+          </button>
+
+          <div class="brand-mark">
+            <span class="brand-emblem" aria-hidden="true">
+              <svg viewBox="0 0 28 28" fill="none">
+                <rect x="2" y="2" width="24" height="24" rx="8" fill="#2563EB" />
+                <path
+                  d="M9.5 18.5L17.8 10.2C18.5 9.5 19.6 9.5 20.3 10.2C21 10.9 21 12 20.3 12.7L12 21L8.2 21.8L9.5 18.5Z"
+                  fill="#FFFFFF"
+                />
+                <circle cx="9.2" cy="9.2" r="2.2" fill="#FACC15" />
+              </svg>
+            </span>
+            <span class="brand-title">Draw &amp; Learn</span>
+          </div>
+
+          <div class="session-meta" aria-label="Session status">
+            <button
+              id="btn-session-switch"
+              class="meta-link"
+              type="button"
+              title="Switch student board"
+            >
+              <span id="session-name">maya</span>
+            </button>
+            <span class="meta-sep" aria-hidden="true">&middot;</span>
+            <span id="role-label" class="meta-text">Teacher</span>
+            <span class="meta-sep hide-xs" aria-hidden="true">&middot;</span>
+            <span id="peer-count" class="meta-text tabular-nums hide-xs"
+              >1 online</span
+            >
+            <span class="meta-sep hide-sm" aria-hidden="true">&middot;</span>
+            <span id="sync-status" class="sync-status hide-sm" data-state="connecting">
+              <span class="sync-dot" aria-hidden="true"></span>
+              <span id="sync-status-text">Connecting</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="topbar-center">
+          <div class="control-group control-pill-surface" role="group" aria-label="History">
+            <button
+              id="btn-undo"
+              class="icon-btn"
+              type="button"
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 14L4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+              </svg>
+            </button>
+            <button
+              id="btn-redo"
+              class="icon-btn"
+              type="button"
+              title="Redo (Ctrl+Y)"
+              aria-label="Redo"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 14l5-5-5-5" />
+                <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="control-group control-pill-surface zoom-group hide-xs" role="group" aria-label="Zoom">
+            <button
+              id="btn-zoom-out"
+              class="icon-btn"
+              type="button"
+              title="Zoom out (-)"
+              aria-label="Zoom out"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.35-4.35M8 11h6" />
+              </svg>
+            </button>
+            <button
+              id="btn-zoom-reset"
+              class="zoom-readout tabular-nums"
+              type="button"
+              title="Reset zoom to 100%"
+            >
+              100%
+            </button>
+            <button
+              id="btn-zoom-in"
+              class="icon-btn"
+              type="button"
+              title="Zoom in (+)"
+              aria-label="Zoom in"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.35-4.35M11 8v6M8 11h6" />
+              </svg>
+            </button>
+            <button
+              id="btn-zoom-fit"
+              class="text-btn"
+              type="button"
+              title="Fit board to screen"
+            >
+              Fit
+            </button>
+          </div>
+
+          <button
+            id="btn-anim-play"
+            class="action-btn action-btn-anim is-playing"
+            type="button"
+            title="Play or pause all sticker animations"
+            aria-pressed="true"
+          >
+            <svg id="icon-anim-play" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+            <span id="btn-anim-label">Pause</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <a
+            href="/styles.html"
+            class="action-btn teacher-only"
+            title="Compare 10 ranked UI interface styles"
+            style="text-decoration: none;"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="13.5" cy="6.5" r="0.5" fill="currentColor" />
+              <circle cx="17.5" cy="10.5" r="0.5" fill="currentColor" />
+              <circle cx="8.5" cy="7.5" r="0.5" fill="currentColor" />
+              <circle cx="6.5" cy="12.5" r="0.5" fill="currentColor" />
+              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z" />
+            </svg>
+            <span class="hide-md">Styles</span>
+          </a>
+
+          <button
+            id="btn-pause-toggle"
+            class="action-btn teacher-only"
+            type="button"
+            title="Pause or resume student drawing"
+            aria-pressed="false"
+          >
+            <svg id="icon-pause" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+            <span id="btn-pause-label">Pause Kids</span>
+          </button>
+
+          <button
+            id="btn-share"
+            class="action-btn action-btn-primary teacher-only"
+            type="button"
+            title="Create and share student link"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+            <span class="hide-sm">Share</span>
+          </button>
+
+          <button
+            id="btn-clear"
+            class="icon-btn icon-btn-danger teacher-only"
+            type="button"
+            title="Clear entire board"
+            aria-label="Clear board"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6M14 11v6" />
+            </svg>
+          </button>
+
+          <button
+            id="btn-toggle-gallery"
+            class="action-btn action-btn-gallery"
+            type="button"
+            title="Show or hide sticker gallery"
+            aria-expanded="true"
+            aria-controls="gallery-panel"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
+            </svg>
+            <span class="hide-md">Stickers</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <div class="workspace">
+        <!-- Left Tools Panel -->
+        <aside id="tools-panel" class="tools-panel" aria-label="Drawing tools">
+          <div class="tools-section-head">Tools</div>
+          <div class="tools-grid" role="toolbar" aria-label="Tools">
+            <button class="tool-btn" type="button" data-tool="select" title="Select, move, resize & rotate (V)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 3l14 9-6.5 1.5L10 20 5 3z" />
+              </svg>
+              <span>Select</span>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="pan" title="Pan board (H or Space)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.5-1.5a2 2 0 0 0-2.8 2.8l5.3 5.7A4 4 0 0 0 10 22h5a5 5 0 0 0 5-5v-5a2 2 0 0 0-2-2z" />
+              </svg>
+              <span>Pan</span>
+            </button>
+
+            <button class="tool-btn is-active" type="button" data-tool="pen" title="Pen draw (P)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 19l7-7 3 3-7 7-3-3z" />
+                <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+              </svg>
+              <span>Pen</span>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="eraser" title="Eraser (E)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 20H7L3 16a2 2 0 0 1 0-2.83l9.9-9.9a2 2 0 0 1 2.83 0l5 5a2 2 0 0 1 0 2.83L12 20" />
+                <path d="M9 9l6 6" />
+              </svg>
+              <span>Eraser</span>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="line" title="Straight line (L)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="5" y1="19" x2="19" y2="5" />
+                <circle cx="5" cy="19" r="2" />
+                <circle cx="19" cy="5" r="2" />
+              </svg>
+              <span>Line</span>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="rect" title="Rectangle (R)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="5" width="16" height="14" rx="2.5" />
+              </svg>
+              <span>Rect</span>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="ellipse" title="Circle / Ellipse (O)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <ellipse cx="12" cy="12" rx="8.5" ry="7" />
+              </svg>
+              <span>Oval</span>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="fill" title="Fill bucket (G)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 11l-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11z" />
+                <path d="M5 2l5 5M2 13h15" />
+                <path d="M22 20a2 2 0 1 1-4 0c0-1.6 2-3.5 2-3.5s2 1.9 2 3.5z" />
+              </svg>
+              <span>Fill</span>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="text" title="Add text word (T)">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7V4h16v3M9 20h6M12 4v16" />
+              </svg>
+              <span>Text</span>
+            </button>
+          </div>
+
+          <div class="panel-section is-hidden" id="fill-tile-section">
+            <div class="section-label-row">
+              <span id="fill-tile-label">Fill Bucket</span>
+              <span id="fill-active-readout" class="tile-active-readout">Grass</span>
+            </div>
+            <div class="segmented-control" id="fill-mode-group" role="group" aria-label="Bucket fill type">
+              <button type="button" class="seg-btn is-active" data-fill-mode="tile">Tiles</button>
+              <button type="button" class="seg-btn" data-fill-mode="color">Solid Color</button>
+            </div>
+            <div id="tile-picker-body" class="tile-picker-body">
+              <div class="segmented-control tile-style-group" id="tile-style-group" role="tablist" aria-label="Tile art style">
+                <button type="button" class="seg-btn" data-tile-style="realistic" role="tab" aria-selected="false">Real</button>
+                <button type="button" class="seg-btn is-active" data-tile-style="cartoon" role="tab" aria-selected="true">Cartoon</button>
+                <button type="button" class="seg-btn" data-tile-style="minecraft" role="tab" aria-selected="false">Minecraft</button>
+              </div>
+              <div id="tile-swatches" class="tile-grid" role="radiogroup" aria-label="Tile fill patterns"></div>
+              <div class="tile-scale-row" id="tile-scale-wrap">
+                <span class="tile-scale-caption">Tile Size</span>
+                <div class="segmented-control" id="tile-scale-group" role="group" aria-label="Tile size">
+                  <button type="button" class="seg-btn" data-tile-scale="0.65">Small</button>
+                  <button type="button" class="seg-btn is-active" data-tile-scale="1">Med</button>
+                  <button type="button" class="seg-btn" data-tile-scale="1.5">Large</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-section" id="color-section">
+            <div class="section-label-row">
+              <span id="color-section-label">Colors</span>
+              <label class="custom-color-chip" title="Pick custom color">
+                <input id="input-custom-color" type="color" value="#1e293b" aria-label="Custom color picker" />
+                <span>Custom</span>
+              </label>
+            </div>
+            <div id="color-swatches" class="color-grid" role="radiogroup" aria-label="Color palette"></div>
+          </div>
+
+          <div class="panel-section" id="size-section">
+            <div class="section-label-row">
+              <span id="size-label">Brush Size</span>
+              <span id="size-readout" class="tabular-nums">6px</span>
+            </div>
+            <div class="brush-preview-box" id="brush-preview-box" aria-hidden="true">
+              <div class="brush-preview-stroke" id="brush-preview-stroke"></div>
+            </div>
+            <div id="size-presets" class="size-presets" role="group" aria-label="Size presets"></div>
+          </div>
+
+          <div class="panel-section" id="style-section">
+            <div class="section-label">Line Style</div>
+            <div class="segmented-control" id="line-style-group" role="group" aria-label="Line style">
+              <button type="button" class="seg-btn is-active" data-line-style="normal">Normal</button>
+              <button type="button" class="seg-btn" data-line-style="glow">Glow</button>
+              <button type="button" class="seg-btn" data-line-style="plastic">Plastic</button>
+            </div>
+          </div>
+
+          <div class="panel-section is-hidden" id="shape-fill-section">
+            <div class="section-label">Shape Fill</div>
+            <div class="segmented-control" id="shape-fill-group" role="group" aria-label="Shape fill mode">
+              <button type="button" class="seg-btn is-active" data-shape-fill="none">Outline</button>
+              <button type="button" class="seg-btn" data-shape-fill="tint">Soft</button>
+              <button type="button" class="seg-btn" data-shape-fill="solid">Solid</button>
+              <button type="button" class="seg-btn" data-shape-fill="tile">Tile</button>
+            </div>
+          </div>
+
+          <div class="panel-section mobile-only-block">
+            <div class="section-label">Camera</div>
+            <div class="mobile-zoom-row">
+              <button type="button" class="seg-btn" id="btn-mobile-zoom-out">-</button>
+              <button type="button" class="seg-btn" id="btn-mobile-zoom-fit">Fit</button>
+              <button type="button" class="seg-btn" id="btn-mobile-zoom-in">+</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center Stage -->
+        <main class="stage-area" id="stage-area" aria-label="Collaborative drawing canvas">
+          <!-- Student paused banner -->
+          <div id="paused-banner" class="paused-banner is-hidden" role="status" aria-live="polite">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <span>Drawing is paused by your teacher. You can still zoom and look around.</span>
+          </div>
+
+          <!-- Teacher indicator when student drawing is paused -->
+          <div id="teacher-paused-notice" class="teacher-notice is-hidden" role="status">
+            <span>Students are paused &mdash; only you can draw right now.</span>
+            <button id="btn-resume-inline" type="button" class="inline-action">Resume Kids</button>
+          </div>
+
+          <!-- Konva Canvas Container -->
+          <div id="stage-container" class="stage-container" tabindex="0"></div>
+
+          <!-- Inline text editor overlay -->
+          <div id="text-editor-wrap" class="text-editor-wrap is-hidden">
+            <textarea
+              id="text-editor-input"
+              class="text-editor-input"
+              rows="1"
+              dir="auto"
+              placeholder="Type a word..."
+            ></textarea>
+            <div class="text-editor-actions">
+              <button id="btn-text-commit" type="button" class="action-btn action-btn-primary">Done</button>
+              <button id="btn-text-cancel" type="button" class="action-btn">Cancel</button>
+            </div>
+          </div>
+
+          <!-- Floating selection bar -->
+          <div id="selection-bar" class="selection-bar is-hidden" role="toolbar" aria-label="Selected object actions">
+            <div id="selection-anim-wrap" class="selection-anim-wrap is-hidden">
+              <div class="selection-group" id="selection-anim-group" role="group" aria-label="Sticker animation"></div>
+              <div class="selection-sep" aria-hidden="true"></div>
+            </div>
+            <div class="selection-group" role="group" aria-label="Layer">
+              <span class="selection-label">Layer</span>
+              <button type="button" class="sel-btn" data-layer-move="bg-stickers" title="Place behind drawings">Back</button>
+              <button type="button" class="sel-btn" data-layer-move="drawing" title="Drawing layer">Draw</button>
+              <button type="button" class="sel-btn" data-layer-move="fg-stickers" title="Place above drawings">Front</button>
+            </div>
+            <div class="selection-sep" aria-hidden="true"></div>
+            <div class="selection-group" role="group" aria-label="Order">
+              <button type="button" class="sel-btn" id="btn-sel-up" title="Bring forward">Up</button>
+              <button type="button" class="sel-btn" id="btn-sel-down" title="Send backward">Down</button>
+              <button type="button" class="sel-btn" id="btn-sel-dup" title="Duplicate">Copy</button>
+              <button type="button" class="sel-btn sel-btn-danger" id="btn-sel-delete" title="Delete (Del)">Delete</button>
+            </div>
+          </div>
+        </main>
+
+        <!-- Right Sticker Gallery Panel -->
+        <aside id="gallery-panel" class="gallery-panel" aria-label="Picture stickers gallery">
+          <div id="gallery-resize-handle" class="gallery-resize-handle" title="Drag to resize gallery" aria-hidden="true"></div>
+
+          <div class="gallery-header">
+            <div class="gallery-title-row">
+              <h2 class="gallery-title">Picture Stickers</h2>
+              <span id="gallery-count" class="gallery-count tabular-nums">0 items</span>
+              <button
+                id="btn-close-gallery"
+                class="icon-btn icon-btn-sm"
+                type="button"
+                aria-label="Collapse sticker gallery"
+                title="Collapse gallery"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="gallery-search-wrap">
+              <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.35-4.35" />
+              </svg>
+              <input
+                id="gallery-search"
+                class="gallery-search"
+                type="search"
+                dir="auto"
+                autocomplete="off"
+                placeholder="Search English, Русский, עברית..."
+                aria-label="Search stickers by name or category"
+              />
+            </div>
+
+            <div id="gallery-style-tabs" class="style-tabs" role="tablist" aria-label="Sticker art styles"></div>
+
+            <div id="gallery-categories" class="category-bar" role="group" aria-label="Filter by category"></div>
+
+            <div class="gallery-controls">
+              <label class="sticker-size-control">
+                <span>Sticker Size <strong id="sticker-size-readout" class="tabular-nums">180px</strong></span>
+                <input
+                  id="sticker-size-slider"
+                  type="range"
+                  min="80"
+                  max="360"
+                  step="10"
+                  value="180"
+                  aria-label="New sticker size"
+                />
+              </label>
+
+              <div class="sticker-layer-control">
+                <span class="control-caption">Layer</span>
+                <div class="segmented-control" id="sticker-layer-group" role="group" aria-label="New sticker layer">
+                  <button type="button" class="seg-btn is-active" data-sticker-layer="fg-stickers">Front</button>
+                  <button type="button" class="seg-btn" data-sticker-layer="bg-stickers">Back</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="gallery-grid-wrap" class="gallery-grid-wrap">
+            <div id="gallery-grid" class="gallery-grid" role="list"></div>
+            <div id="gallery-sentinel" class="gallery-sentinel" aria-hidden="true"></div>
+            <div id="gallery-empty" class="gallery-empty is-hidden"></div>
+          </div>
+
+          <div id="gallery-footer-note" class="gallery-footer-note is-hidden">
+            Starter pack active &middot; Drop your catalog in <code>dist/assets/drawing/</code> to load your custom library.
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Mobile Backdrop -->
+    <div id="drawer-backdrop" class="drawer-backdrop is-hidden" aria-hidden="true"></div>
+
+    <!-- Drag ghost for touch drag-and-drop stickers -->
+    <div id="sticker-drag-ghost" class="sticker-drag-ghost is-hidden" aria-hidden="true">
+      <img id="sticker-drag-ghost-img" alt="" />
+    </div>
+
+    <!-- Share Student Link Modal -->
+    <div id="modal-share" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-share-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="modal-share-title">Share Student Board</h2>
+          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-share" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-desc">
+            Create a link for your student to join board <strong id="share-room-name">maya</strong>. Both of you will draw and place stickers together in real time.
+          </p>
+
+          <div class="create-link-row">
+            <input
+              id="input-link-label"
+              class="text-input"
+              type="text"
+              placeholder="Optional label (e.g. Lesson 3)"
+              maxlength="48"
+            />
+            <button id="btn-generate-link" type="button" class="action-btn action-btn-primary">
+              Create Link
+            </button>
+          </div>
+
+          <div id="links-list" class="links-list"></div>
+
+          <div class="quick-student-box">
+            <span class="quick-label">Direct student URL (no token):</span>
+            <div class="quick-url-row">
+              <input id="direct-student-url" class="url-input" type="text" readonly />
+              <button id="btn-copy-direct-student" type="button" class="action-btn">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Switch Session Modal -->
+    <div id="modal-session" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-session-title">
+      <div class="modal-card modal-card-sm">
+        <div class="modal-header">
+          <h2 id="modal-session-title">Switch Student Session</h2>
+          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-session" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <form id="form-session-switch" class="session-form">
+            <label for="input-session-name" class="field-label">Student board name</label>
+            <div class="create-link-row">
+              <input
+                id="input-session-name"
+                class="text-input"
+                type="text"
+                placeholder="e.g. maya, noa, daniel"
+                maxlength="48"
+                required
+              />
+              <button type="submit" class="action-btn action-btn-primary">Open</button>
+            </div>
+          </form>
+          <div id="saved-rooms-wrap" class="saved-rooms-wrap is-hidden">
+            <div class="field-label">Saved boards</div>
+            <div id="saved-rooms-list" class="saved-rooms-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clear Confirmation Modal -->
+    <div id="modal-clear" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-clear-title">
+      <div class="modal-card modal-card-sm">
+        <div class="modal-header">
+          <h2 id="modal-clear-title">Clear Entire Board?</h2>
+          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-clear" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-desc">
+            This removes all drawings and stickers for everyone in this session.
+          </p>
+          <div class="modal-footer-actions">
+            <button type="button" class="action-btn" data-close-modal="modal-clear">Cancel</button>
+            <button id="btn-confirm-clear" type="button" class="action-btn action-btn-danger">Clear Board</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Region -->
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <script src="/vendor/konva.min.js"></script>
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,2638 @@
+import {createId} from './sync.js';
+import {
+  buildCharacterRig,
+  applyNodeAnimationFrame,
+  resetNodeAnimationPose,
+  inferDefaultAnimation,
+} from './animations.js';
+import {
+  getTileCanvas,
+  getTileMeta,
+  getTileFlatRgb,
+  getTileFlatCss,
+  normalizeTileStyle,
+  buildTiledMaskCanvas,
+  onRealisticTilesReady,
+} from './tiles.js';
+
+const BOARD_WIDTH = 1600;
+const BOARD_HEIGHT = 1000;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 4.0;
+const FLOOD_SCALE = 0.5;
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function hexToRgba(hex, alpha = 1) {
+  const clean = String(hex || '#1e293b').replace('#', '').trim();
+  let r = 30;
+  let g = 41;
+  let b = 59;
+  if (clean.length === 3) {
+    r = parseInt(clean[0] + clean[0], 16);
+    g = parseInt(clean[1] + clean[1], 16);
+    b = parseInt(clean[2] + clean[2], 16);
+  } else if (clean.length >= 6) {
+    r = parseInt(clean.slice(0, 2), 16);
+    g = parseInt(clean.slice(2, 4), 16);
+    b = parseInt(clean.slice(4, 6), 16);
+  }
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function hexToRgbBytes(hex) {
+  const clean = String(hex || '#2563eb').replace('#', '').trim();
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  return [
+    parseInt(clean.slice(0, 2), 16) || 0,
+    parseInt(clean.slice(2, 4), 16) || 0,
+    parseInt(clean.slice(4, 6), 16) || 0,
+  ];
+}
+
+function deepClone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+export class DrawingBoard {
+  constructor({
+    containerEl,
+    textEditorWrapEl,
+    textEditorInputEl,
+    textCommitBtn,
+    textCancelBtn,
+    sync,
+    onZoomChange,
+    onSelectionChange,
+    onHistoryChange,
+    onToolAutoSwitch,
+    onToast,
+  }) {
+    if (!window.Konva) {
+      throw new Error('Konva library failed to load.');
+    }
+
+    this.containerEl = containerEl;
+    this.textEditorWrapEl = textEditorWrapEl;
+    this.textEditorInputEl = textEditorInputEl;
+    this.textCommitBtn = textCommitBtn;
+    this.textCancelBtn = textCancelBtn;
+    this.sync = sync;
+    this.onZoomChange = onZoomChange;
+    this.onSelectionChange = onSelectionChange;
+    this.onHistoryChange = onHistoryChange;
+    this.onToolAutoSwitch = onToolAutoSwitch;
+    this.onToast = onToast;
+
+    this.boardWidth = BOARD_WIDTH;
+    this.boardHeight = BOARD_HEIGHT;
+    this.backgroundColor = '#ffffff';
+
+    // Tool configuration
+    this.tool = 'pen';
+    this.color = '#1e293b';
+    this.brushSize = 6;
+    this.eraserSize = 26;
+    this.textSize = 36;
+    this.lineStyle = 'normal'; // 'normal' | 'glow' | 'plastic'
+    this.shapeFillMode = 'none'; // 'none' | 'tint' | 'solid' | 'tile'
+    this.fillMode = 'tile'; // 'tile' | 'color'
+    this.fillTile = 'grass';
+    this.fillTileStyle = 'cartoon'; // 'realistic' | 'cartoon' | 'minecraft'
+    this.fillTileScale = 1;
+
+    // Local interaction state (isolated from remote patches)
+    this.spacePanning = false;
+    this.isPanning = false;
+    this.panStartPointer = null;
+    this.panStartStagePos = null;
+    this.lastPinchDist = 0;
+    this.lastPinchCenter = null;
+
+    this.isDrawing = false;
+    this.draftType = null;
+    this.draftPoints = [];
+    this.draftStart = null;
+    this.draftNode = null;
+
+    this.selectedId = null;
+    this.pendingDragId = null;
+    this.activeTransformId = null;
+    this.transformBeforeSnapshot = null;
+    this.lastLiveEmitAt = 0;
+    this.placeOffsetCounter = 0;
+
+    this.activeTextEdit = null;
+
+    // Local tombstone-safe undo/redo
+    this.undoStack = [];
+    this.redoStack = [];
+    this.maxHistory = 60;
+
+    // Rendered Konva nodes keyed by object id
+    this.nodesById = new Map();
+    this.imageCache = new Map();
+    this.animationsPlaying = true;
+    this.animElapsedSec = 0;
+    this.animLoop = null;
+
+    this.initStage();
+    this.initAnimationLoop();
+    this.bindStageEvents();
+    this.bindTextEditorEvents();
+    this.observeResize();
+    this.fitToScreen();
+    this.unsubRealTiles = onRealisticTilesReady((tileIds) => {
+      this.refreshRealisticTileNodes(tileIds);
+    });
+  }
+
+  refreshRealisticTileNodes(updatedTileIds) {
+    const updatedSet = new Set(updatedTileIds || []);
+    let touched = false;
+    for (const [id, node] of this.nodesById.entries()) {
+      const tileId = node.getAttr('fillTileId');
+      const tileStyle = node.getAttr('fillTileStyle');
+      if (!tileId || tileStyle !== 'realistic') continue;
+      if (updatedSet.size > 0 && !updatedSet.has(tileId)) continue;
+
+      if (node.getClassName() === 'Image') {
+        const flatMask = node.getAttr('flatMaskImg');
+        const obj = this.sync.state.objects[id];
+        if (flatMask && obj) {
+          const t = obj.transform || {x: 0, y: 0};
+          const composite = buildTiledMaskCanvas({
+            maskImg: flatMask,
+            width: Number(obj.data?.width) || this.boardWidth,
+            height: Number(obj.data?.height) || this.boardHeight,
+            tileId,
+            tileStyle: 'realistic',
+            offsetX: t.x || 0,
+            offsetY: t.y || 0,
+            tileScale: Number(obj.style?.fillTileScale) || 1,
+          });
+          node.setAttr('tiledCompositeCanvas', composite);
+          node.image(composite);
+          touched = true;
+        }
+      } else {
+        touched = true;
+      }
+    }
+    if (touched) {
+      this.drawingLayer.batchDraw();
+    }
+  }
+
+  initAnimationLoop() {
+    const Konva = window.Konva;
+    this.animLoop = new Konva.Animation((frame) => {
+      if (!frame) return;
+      const dt = Math.min(frame.timeDiff, 50) / 1000;
+      if (this.animationsPlaying) {
+        this.animElapsedSec += dt;
+      }
+
+      let anyBgChanged = false;
+      let anyFgChanged = false;
+
+      for (const [id, node] of this.nodesById.entries()) {
+        const obj = this.sync.state.objects[id];
+        if (!obj || obj.type !== 'sticker') continue;
+        const isDragging =
+          this.activeTransformId === id || this.pendingDragId === id;
+        const changed = applyNodeAnimationFrame(
+          node,
+          obj,
+          this.animElapsedSec,
+          this.animationsPlaying,
+          isDragging,
+        );
+        if (changed) {
+          if (obj.layer === 'bg-stickers') anyBgChanged = true;
+          else anyFgChanged = true;
+        }
+      }
+
+      if (anyBgChanged) this.bgLayer.batchDraw();
+      if (anyFgChanged) this.fgLayer.batchDraw();
+
+      // When paused and all nodes have reset, stop the RAF loop cleanly so 0% CPU is used
+      if (!this.animationsPlaying && !anyBgChanged && !anyFgChanged) {
+        this.animLoop.stop();
+      }
+    });
+    this.animLoop.start();
+  }
+
+  setAnimationsPlaying(playing) {
+    this.animationsPlaying = Boolean(playing);
+    if (this.animationsPlaying) {
+      if (this.animLoop && !this.animLoop.isRunning()) {
+        this.animLoop.start();
+      }
+    } else {
+      // Immediately reset every animated sticker to neutral rest pose and stop loop
+      for (const node of this.nodesById.values()) {
+        if (node.getAttr('animPart')) {
+          resetNodeAnimationPose(node);
+          node.getAttr('animPart').setAttr('isDirtyAnim', false);
+        }
+      }
+      this.bgLayer.batchDraw();
+      this.fgLayer.batchDraw();
+      this.animLoop?.stop();
+    }
+  }
+
+  initStage() {
+    const Konva = window.Konva;
+    const width = Math.max(this.containerEl.clientWidth, 300);
+    const height = Math.max(this.containerEl.clientHeight, 300);
+
+    this.stage = new Konva.Stage({
+      container: this.containerEl,
+      width,
+      height,
+      draggable: false,
+    });
+
+    // 1. Paper background layer
+    this.paperLayer = new Konva.Layer({listening: true});
+    this.paperRect = new Konva.Rect({
+      x: 0,
+      y: 0,
+      width: this.boardWidth,
+      height: this.boardHeight,
+      fill: this.backgroundColor,
+      cornerRadius: 8,
+      shadowColor: 'rgba(15, 23, 42, 0.14)',
+      shadowBlur: 24,
+      shadowOffsetY: 6,
+      stroke: '#cbd5e1',
+      strokeWidth: 1,
+      name: 'board-paper',
+    });
+    this.paperLayer.add(this.paperRect);
+
+    // 2. Background stickers layer (behind drawings)
+    this.bgLayer = new Konva.Layer({
+      clipX: 0,
+      clipY: 0,
+      clipWidth: this.boardWidth,
+      clipHeight: this.boardHeight,
+    });
+
+    // 3. Drawing strokes/shapes/fills/eraser layer
+    this.drawingLayer = new Konva.Layer({
+      clipX: 0,
+      clipY: 0,
+      clipWidth: this.boardWidth,
+      clipHeight: this.boardHeight,
+    });
+
+    // 4. Foreground stickers & text layer (above drawings)
+    this.fgLayer = new Konva.Layer({
+      clipX: 0,
+      clipY: 0,
+      clipWidth: this.boardWidth,
+      clipHeight: this.boardHeight,
+    });
+
+    // 5. Local-only overlay layer (never wiped by remote updates)
+    this.overlayLayer = new Konva.Layer();
+    this.draftGroup = new Konva.Group({
+      clipX: 0,
+      clipY: 0,
+      clipWidth: this.boardWidth,
+      clipHeight: this.boardHeight,
+      listening: false,
+    });
+    this.transformer = new Konva.Transformer({
+      anchorSize: 14,
+      anchorCornerRadius: 7,
+      anchorStroke: '#2563eb',
+      anchorFill: '#ffffff',
+      anchorStrokeWidth: 2,
+      borderStroke: '#2563eb',
+      borderStrokeWidth: 2,
+      rotateAnchorOffset: 28,
+      padding: 4,
+      keepRatio: false,
+      shouldOverdrawWholeArea: true,
+      boundBoxFunc: (oldBox, newBox) => {
+        if (Math.abs(newBox.width) < 16 || Math.abs(newBox.height) < 16) {
+          return oldBox;
+        }
+        return newBox;
+      },
+    });
+    this.transformer.on('mousedown touchstart', () => {
+      if (!this.sync.canEdit() || this.tool !== 'select' || this.spacePanning) {
+        return;
+      }
+      if (this.selectedId) {
+        const selNode = this.nodesById.get(this.selectedId);
+        if (selNode) {
+          this.pendingDragId = this.selectedId;
+          const animPart = selNode.getAttr?.('animPart');
+          if (animPart?.getAttr('isDirtyAnim')) {
+            resetNodeAnimationPose(selNode);
+            animPart.setAttr('isDirtyAnim', false);
+            selNode.getLayer()?.batchDraw();
+          }
+        }
+      }
+    });
+    this.transformer.on('dblclick dbltap', (e) => {
+      if (!this.sync.canEdit() || !this.selectedId) return;
+      const obj = this.sync.state.objects[this.selectedId];
+      if (obj && obj.type === 'text') {
+        e.cancelBubble = true;
+        this.openTextEditorForExisting(this.selectedId);
+      }
+    });
+    this.overlayLayer.add(this.draftGroup, this.transformer);
+
+    this.stage.add(
+      this.paperLayer,
+      this.bgLayer,
+      this.drawingLayer,
+      this.fgLayer,
+      this.overlayLayer,
+    );
+  }
+
+  getLayerNode(layerName) {
+    if (layerName === 'bg-stickers') return this.bgLayer;
+    if (layerName === 'fg-stickers') return this.fgLayer;
+    return this.drawingLayer;
+  }
+
+  observeResize() {
+    this.resizeObserver = new ResizeObserver(() => {
+      const w = this.containerEl.clientWidth;
+      const h = this.containerEl.clientHeight;
+      if (w > 0 && h > 0) {
+        this.stage.width(w);
+        this.stage.height(h);
+        this.stage.batchDraw();
+      }
+    });
+    this.resizeObserver.observe(this.containerEl);
+  }
+
+  // ============================================
+  // Tool & Camera API
+  // ============================================
+  setTool(nextTool) {
+    this.cancelDraft();
+    this.tool = nextTool;
+    if (nextTool !== 'select') {
+      this.selectObject(null);
+    }
+    this.updateNodeInteractivity();
+    this.updateCursor();
+  }
+
+  setColor(hex) {
+    this.color = hex;
+  }
+
+  setBrushSize(px) {
+    this.brushSize = px;
+  }
+
+  setEraserSize(px) {
+    this.eraserSize = px;
+  }
+
+  setTextSize(px) {
+    this.textSize = px;
+  }
+
+  setLineStyle(style) {
+    this.lineStyle = style;
+  }
+
+  setShapeFillMode(mode) {
+    this.shapeFillMode = mode;
+  }
+
+  setFillMode(mode) {
+    this.fillMode = mode === 'color' ? 'color' : 'tile';
+  }
+
+  setFillTile(tileId) {
+    if (getTileMeta(tileId)) {
+      this.fillTile = tileId;
+    }
+  }
+
+  setFillTileStyle(tileStyle) {
+    this.fillTileStyle = normalizeTileStyle(tileStyle);
+  }
+
+  setFillTileScale(scale) {
+    const n = Number(scale);
+    if (Number.isFinite(n) && n >= 0.4 && n <= 2.5) {
+      this.fillTileScale = n;
+    }
+  }
+
+  setSpacePanning(active) {
+    if (this.spacePanning === active) return;
+    this.spacePanning = active;
+    this.updateNodeInteractivity();
+    this.updateCursor();
+  }
+
+  updateCursor() {
+    const el = this.containerEl;
+    if (this.isPanning) {
+      el.style.cursor = 'grabbing';
+      return;
+    }
+    if (this.tool === 'pan' || this.spacePanning) {
+      el.style.cursor = 'grab';
+      return;
+    }
+    if (!this.sync.canEdit()) {
+      el.style.cursor = 'not-allowed';
+      return;
+    }
+    if (this.tool === 'select') {
+      el.style.cursor = 'default';
+    } else if (this.tool === 'text') {
+      el.style.cursor = 'text';
+    } else {
+      el.style.cursor = 'crosshair';
+    }
+  }
+
+  updateNodeInteractivity() {
+    const canEdit = this.sync.canEdit();
+    const canSelect = this.tool === 'select' && canEdit && !this.spacePanning;
+    for (const [id, node] of this.nodesById.entries()) {
+      const obj = this.sync.state.objects[id];
+      const selectable =
+        canSelect && Boolean(obj) && obj.type !== 'eraser' && obj.type !== 'fill';
+      const shouldListen =
+        selectable ||
+        (this.tool === 'fill' &&
+          canEdit &&
+          Boolean(obj) &&
+          (obj.type === 'rect' || obj.type === 'ellipse'));
+
+      // Avoid interrupting an active drag unless editing permission was revoked
+      if (id !== this.activeTransformId || !canEdit) {
+        if (node.draggable() !== selectable) {
+          node.draggable(selectable);
+        }
+      }
+      if (node.listening() !== shouldListen) {
+        node.listening(shouldListen);
+      }
+    }
+    if (!this.activeTransformId && this.transformer.nodes().length > 0) {
+      this.transformer.update();
+    }
+    if ((!canEdit || this.tool !== 'select') && this.selectedId) {
+      this.selectObject(null);
+    }
+  }
+
+  getZoom() {
+    return this.stage.scaleX();
+  }
+
+  setZoom(nextScale, anchorScreenPoint = null) {
+    const clamped = clamp(nextScale, MIN_ZOOM, MAX_ZOOM);
+    const oldScale = this.stage.scaleX();
+    const center = anchorScreenPoint || {
+      x: this.stage.width() / 2,
+      y: this.stage.height() / 2,
+    };
+
+    const boardPoint = {
+      x: (center.x - this.stage.x()) / oldScale,
+      y: (center.y - this.stage.y()) / oldScale,
+    };
+
+    this.stage.scale({x: clamped, y: clamped});
+    this.stage.position({
+      x: center.x - boardPoint.x * clamped,
+      y: center.y - boardPoint.y * clamped,
+    });
+    this.stage.batchDraw();
+    this.onZoomChange?.(clamped);
+  }
+
+  zoomIn() {
+    this.setZoom(this.getZoom() * 1.2);
+  }
+
+  zoomOut() {
+    this.setZoom(this.getZoom() / 1.2);
+  }
+
+  resetZoom() {
+    const w = this.stage.width();
+    const h = this.stage.height();
+    this.stage.scale({x: 1, y: 1});
+    this.stage.position({
+      x: Math.round((w - this.boardWidth) / 2),
+      y: Math.round((h - this.boardHeight) / 2),
+    });
+    this.stage.batchDraw();
+    this.onZoomChange?.(1);
+  }
+
+  fitToScreen() {
+    const w = Math.max(this.stage.width(), 200);
+    const h = Math.max(this.stage.height(), 200);
+    const pad = w < 640 ? 16 : 36;
+    const scale = clamp(
+      Math.min((w - pad * 2) / this.boardWidth, (h - pad * 2) / this.boardHeight),
+      MIN_ZOOM,
+      1.25,
+    );
+    this.stage.scale({x: scale, y: scale});
+    this.stage.position({
+      x: Math.round((w - this.boardWidth * scale) / 2),
+      y: Math.round((h - this.boardHeight * scale) / 2),
+    });
+    this.stage.batchDraw();
+    this.onZoomChange?.(scale);
+  }
+
+  screenToBoard(screenX, screenY) {
+    const scale = this.stage.scaleX();
+    return {
+      x: (screenX - this.stage.x()) / scale,
+      y: (screenY - this.stage.y()) / scale,
+    };
+  }
+
+  clientToBoard(clientX, clientY) {
+    const rect = this.containerEl.getBoundingClientRect();
+    return this.screenToBoard(clientX - rect.left, clientY - rect.top);
+  }
+
+  boardToScreen(boardX, boardY) {
+    const scale = this.stage.scaleX();
+    return {
+      x: boardX * scale + this.stage.x(),
+      y: boardY * scale + this.stage.y(),
+    };
+  }
+
+  getViewportCenterInBoard() {
+    const pt = this.screenToBoard(this.stage.width() / 2, this.stage.height() / 2);
+    return {
+      x: clamp(pt.x, 120, this.boardWidth - 120),
+      y: clamp(pt.y, 120, this.boardHeight - 120),
+    };
+  }
+
+  // ============================================
+  // State Rendering & Remote Patch Application
+  // ============================================
+  renderFullState(state) {
+    this.boardWidth = state.settings?.boardWidth || BOARD_WIDTH;
+    this.boardHeight = state.settings?.boardHeight || BOARD_HEIGHT;
+    this.applySettings(state.settings || {});
+
+    const incomingIds = new Set(Object.keys(state.objects || {}));
+
+    // Remove stale nodes
+    for (const [id, node] of Array.from(this.nodesById.entries())) {
+      if (!incomingIds.has(id)) {
+        if (this.selectedId === id) this.selectObject(null);
+        node.destroy();
+        this.nodesById.delete(id);
+      }
+    }
+
+    // Upsert objects sorted by zIndex
+    const sorted = Object.values(state.objects || {}).sort(
+      (a, b) => (a.zIndex || 0) - (b.zIndex || 0),
+    );
+    for (const obj of sorted) {
+      this.upsertNode(obj, false);
+    }
+
+    this.reorderAllLayers();
+    this.updateNodeInteractivity();
+    this.updateCursor();
+  }
+
+  applyRemotePatch({upserts = [], deletes = [], settings = null}) {
+    if (settings) {
+      this.applySettings(settings);
+    }
+
+    for (const id of deletes) {
+      if (this.selectedId === id) {
+        this.selectObject(null);
+      }
+      const node = this.nodesById.get(id);
+      if (node) {
+        node.destroy();
+        this.nodesById.delete(id);
+      }
+    }
+
+    let touchedLayers = false;
+    for (const obj of upserts) {
+      // Do not overwrite an object the local user is actively dragging/resizing
+      if (obj.id === this.activeTransformId || obj.id === this.pendingDragId) {
+        continue;
+      }
+
+      const existingNode = this.nodesById.get(obj.id);
+      if (existingNode && this.tryPatchNodeTransformInPlace(existingNode, obj)) {
+        touchedLayers = true;
+        continue;
+      }
+
+      this.upsertNode(obj, false);
+      touchedLayers = true;
+    }
+
+    if (touchedLayers) {
+      this.reorderAllLayers();
+    }
+
+    if (this.selectedId && !this.activeTransformId) {
+      const selNode = this.nodesById.get(this.selectedId);
+      if (selNode && this.sync.canEdit()) {
+        const curNodes = this.transformer.nodes();
+        if (curNodes.length !== 1 || curNodes[0] !== selNode) {
+          this.transformer.nodes([selNode]);
+        } else {
+          this.transformer.forceUpdate();
+        }
+      } else {
+        this.selectObject(null);
+      }
+    }
+
+    this.updateNodeInteractivity();
+    this.updateCursor();
+    this.stage.batchDraw();
+  }
+
+  tryPatchNodeTransformInPlace(node, obj) {
+    if (!node || node.isDestroyed?.()) return false;
+    const targetLayer = this.getLayerNode(obj.layer);
+    if (node.getLayer() !== targetLayer) return false;
+    if (node.getAttr('objType') !== obj.type) return false;
+
+    const prevSig = node.getAttr('contentSignature');
+    const nextSig = JSON.stringify({style: obj.style || {}, data: obj.data || {}});
+    if (!prevSig || prevSig !== nextSig) return false;
+
+    const t = obj.transform || {x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0};
+    node.setAttrs({
+      x: t.x || 0,
+      y: t.y || 0,
+      scaleX: t.scaleX ?? 1,
+      scaleY: t.scaleY ?? 1,
+      rotation: t.rotation || 0,
+    });
+    return true;
+  }
+
+  applySettings(settings) {
+    if (settings.backgroundColor) {
+      this.backgroundColor = settings.backgroundColor;
+      this.paperRect.fill(this.backgroundColor);
+      this.paperLayer.batchDraw();
+    }
+    if (typeof settings.animationsPlaying === 'boolean') {
+      this.setAnimationsPlaying(settings.animationsPlaying);
+    }
+    if (!this.sync.canEdit()) {
+      this.cancelDraft();
+      this.closeTextEditor(false);
+      this.selectObject(null);
+    }
+    this.updateNodeInteractivity();
+    this.updateCursor();
+  }
+
+  reorderAllLayers() {
+    for (const layerName of ['bg-stickers', 'drawing', 'fg-stickers']) {
+      const layer = this.getLayerNode(layerName);
+      const list = [];
+      for (const [id, node] of this.nodesById.entries()) {
+        if (node.getLayer() === layer) {
+          const obj = this.sync.state.objects[id];
+          list.push({node, z: obj?.zIndex || 0});
+        }
+      }
+      list.sort((a, b) => a.z - b.z);
+      list.forEach((entry, idx) => {
+        entry.node.zIndex(idx);
+      });
+      layer.batchDraw();
+    }
+  }
+
+  upsertNode(obj, redraw = true) {
+    const targetLayer = this.getLayerNode(obj.layer);
+    const existing = this.nodesById.get(obj.id);
+    if (existing) {
+      existing.destroy();
+      this.nodesById.delete(obj.id);
+    }
+
+    const node = this.createKonvaNode(obj);
+    if (!node) return null;
+
+    node.id(obj.id);
+    node.setAttr('objType', obj.type);
+    node.setAttr(
+      'contentSignature',
+      JSON.stringify({style: obj.style || {}, data: obj.data || {}}),
+    );
+    this.attachNodeEvents(node, obj.id);
+
+    targetLayer.add(node);
+    this.nodesById.set(obj.id, node);
+
+    if (redraw) {
+      this.reorderAllLayers();
+    }
+    return node;
+  }
+
+  createStyledShapeNode(Konva, shapeFactory, style) {
+    const lineStyle = style.lineStyle || 'normal';
+    const strokeColor = style.stroke || '#1e293b';
+    const strokeWidth = style.strokeWidth || 6;
+
+    if (lineStyle === 'glow') {
+      const group = new Konva.Group();
+      const outer = shapeFactory({
+        stroke: strokeColor,
+        strokeWidth,
+        shadowColor: strokeColor,
+        shadowBlur: Math.max(10, strokeWidth * 2.4),
+        shadowOpacity: 0.9,
+        shadowEnabled: true,
+      });
+      const inner = shapeFactory({
+        fill: undefined,
+        fillPatternImage: undefined,
+        stroke: 'rgba(255, 255, 255, 0.55)',
+        strokeWidth: Math.max(1.5, strokeWidth * 0.32),
+        listening: false,
+      });
+      group.add(outer, inner);
+      return group;
+    }
+
+    if (lineStyle === 'plastic') {
+      const group = new Konva.Group();
+      const base = shapeFactory({
+        stroke: strokeColor,
+        strokeWidth,
+        shadowColor: 'rgba(15, 23, 42, 0.32)',
+        shadowBlur: Math.max(4, strokeWidth * 0.55),
+        shadowOffsetX: 1,
+        shadowOffsetY: Math.max(2, strokeWidth * 0.28),
+        shadowEnabled: true,
+      });
+      const gloss = shapeFactory({
+        fill: undefined,
+        fillPatternImage: undefined,
+        stroke: 'rgba(255, 255, 255, 0.65)',
+        strokeWidth: Math.max(1.5, strokeWidth * 0.28),
+        x: -Math.max(1, strokeWidth * 0.14),
+        y: -Math.max(1, strokeWidth * 0.18),
+        listening: false,
+      });
+      group.add(base, gloss);
+      return group;
+    }
+
+    return shapeFactory({
+      stroke: strokeColor,
+      strokeWidth,
+    });
+  }
+
+  createKonvaNode(obj) {
+    const Konva = window.Konva;
+    const t = obj.transform || {x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0};
+    const style = obj.style || {};
+    const data = obj.data || {};
+
+    let node = null;
+
+    if (obj.type === 'stroke') {
+      const points = Array.isArray(data.points) ? data.points : [];
+      node = this.createStyledShapeNode(
+        Konva,
+        (extra) =>
+          new Konva.Line({
+            points,
+            tension: 0.4,
+            lineCap: 'round',
+            lineJoin: 'round',
+            hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+            ...extra,
+          }),
+        style,
+      );
+    } else if (obj.type === 'eraser') {
+      node = new Konva.Line({
+        points: Array.isArray(data.points) ? data.points : [],
+        stroke: '#000000',
+        strokeWidth: style.strokeWidth || 26,
+        tension: 0.35,
+        lineCap: 'round',
+        lineJoin: 'round',
+        globalCompositeOperation: 'destination-out',
+        listening: false,
+      });
+    } else if (obj.type === 'line') {
+      const points = Array.isArray(data.points) ? data.points : [0, 0, 100, 0];
+      node = this.createStyledShapeNode(
+        Konva,
+        (extra) =>
+          new Konva.Line({
+            points,
+            lineCap: 'round',
+            lineJoin: 'round',
+            hitStrokeWidth: Math.max(18, (style.strokeWidth || 6) + 12),
+            ...extra,
+          }),
+        style,
+      );
+    } else if (obj.type === 'rect') {
+      const width = Number(data.width) || 100;
+      const height = Number(data.height) || 80;
+      const tileMeta = style.fillTile ? getTileMeta(style.fillTile) : null;
+      const tileStyle = normalizeTileStyle(style.fillTileStyle);
+      const tileScale = Number(style.fillTileScale) || 1;
+      const fillAttrs = tileMeta
+        ? {
+            fill: undefined,
+            fillPatternImage: getTileCanvas(tileMeta.id, tileStyle),
+            fillPatternRepeat: 'repeat',
+            fillPatternScale: {x: tileScale, y: tileScale},
+          }
+        : {
+            fill:
+              style.fill && style.fill !== 'transparent'
+                ? style.fill
+                : 'rgba(0,0,0,0)',
+          };
+      node = this.createStyledShapeNode(
+        Konva,
+        (extra) =>
+          new Konva.Rect({
+            width,
+            height,
+            cornerRadius: 6,
+            ...fillAttrs,
+            hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+            ...extra,
+          }),
+        style,
+      );
+      if (tileMeta) {
+        node.setAttr('fillTileId', tileMeta.id);
+        node.setAttr('fillTileStyle', tileStyle);
+        node.setAttr('fillTileScale', tileScale);
+      }
+    } else if (obj.type === 'ellipse') {
+      const radiusX = Math.max(4, Number(data.radiusX) || 50);
+      const radiusY = Math.max(4, Number(data.radiusY) || 40);
+      const tileMeta = style.fillTile ? getTileMeta(style.fillTile) : null;
+      const tileStyle = normalizeTileStyle(style.fillTileStyle);
+      const tileScale = Number(style.fillTileScale) || 1;
+      const fillAttrs = tileMeta
+        ? {
+            fill: undefined,
+            fillPatternImage: getTileCanvas(tileMeta.id, tileStyle),
+            fillPatternRepeat: 'repeat',
+            fillPatternScale: {x: tileScale, y: tileScale},
+          }
+        : {
+            fill:
+              style.fill && style.fill !== 'transparent'
+                ? style.fill
+                : 'rgba(0,0,0,0)',
+          };
+      node = this.createStyledShapeNode(
+        Konva,
+        (extra) =>
+          new Konva.Ellipse({
+            radiusX,
+            radiusY,
+            ...fillAttrs,
+            hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+            ...extra,
+          }),
+        style,
+      );
+      if (tileMeta) {
+        node.setAttr('fillTileId', tileMeta.id);
+        node.setAttr('fillTileStyle', tileStyle);
+        node.setAttr('fillTileScale', tileScale);
+      }
+    } else if (obj.type === 'text') {
+      node = new Konva.Text({
+        text: String(data.text || ''),
+        fontSize: Number(style.fontSize) || 36,
+        fontFamily: "'Plus Jakarta Sans', 'Rubik', sans-serif",
+        fontStyle: 'bold',
+        fill: style.fill || '#0f172a',
+        padding: 4,
+      });
+    } else if (obj.type === 'sticker') {
+      const width = Number(data.width) || 180;
+      const height = Number(data.height) || 180;
+      const outerGroup = new Konva.Group({width, height});
+
+      // Invisible hit area guarantees crisp Transformer bounds and easy kid taps
+      const hitRect = new Konva.Rect({
+        x: 0,
+        y: 0,
+        width,
+        height,
+        fill: 'rgba(0,0,0,0)',
+        name: 'sticker-hit-rect',
+      });
+      outerGroup.add(hitRect);
+      outerGroup.getClientRect = function (config) {
+        return hitRect.getClientRect(config);
+      };
+
+      let animPart;
+      if (data.isCharacter) {
+        animPart = buildCharacterRig(Konva, {
+          width,
+          height,
+          style: data.catalogStyle || 'cartoon',
+          baseId: data.baseId || 'person',
+        });
+      } else {
+        animPart = new Konva.Group({
+          x: width / 2,
+          y: height / 2,
+          offsetX: width / 2,
+          offsetY: height / 2,
+          name: 'anim-part',
+        });
+        const imgNode = new Konva.Image({
+          width,
+          height,
+        });
+        this.loadImage(data.src).then((img) => {
+          if (!imgNode.isDestroyed?.() && imgNode.getLayer()) {
+            imgNode.image(img);
+            imgNode.getLayer().batchDraw();
+          }
+        });
+        animPart.add(imgNode);
+      }
+
+      animPart.setAttr('baseCenterX', width / 2);
+      animPart.setAttr('baseCenterY', height / 2);
+      outerGroup.add(animPart);
+      outerGroup.setAttr('animPart', animPart);
+
+      if (this.animationsPlaying && data.animation && data.animation !== 'none') {
+        if (this.animLoop && !this.animLoop.isRunning()) {
+          this.animLoop.start();
+        }
+      }
+      node = outerGroup;
+    } else if (obj.type === 'fill') {
+      const width = Number(data.width) || this.boardWidth;
+      const height = Number(data.height) || this.boardHeight;
+      const tileMeta = style.fillTile ? getTileMeta(style.fillTile) : null;
+      const tileStyle = normalizeTileStyle(style.fillTileStyle);
+      const tileScale = Number(style.fillTileScale) || 1;
+      if (data.dataUrl) {
+        const imgNode = new Konva.Image({
+          width,
+          height,
+          listening: false,
+        });
+        if (tileMeta) {
+          imgNode.setAttr('fillTileId', tileMeta.id);
+          imgNode.setAttr('fillTileStyle', tileStyle);
+          imgNode.setAttr('fillTileScale', tileScale);
+        }
+        this.loadImage(data.dataUrl).then((img) => {
+          if (!imgNode.isDestroyed?.() && imgNode.getLayer()) {
+            if (tileMeta) {
+              const composite = buildTiledMaskCanvas({
+                maskImg: img,
+                width,
+                height,
+                tileId: tileMeta.id,
+                tileStyle,
+                offsetX: t.x || 0,
+                offsetY: t.y || 0,
+                tileScale,
+              });
+              imgNode.setAttr('flatMaskImg', img);
+              imgNode.setAttr('tiledCompositeCanvas', composite);
+              imgNode.image(composite);
+            } else {
+              imgNode.image(img);
+            }
+            imgNode.getLayer().batchDraw();
+          }
+        });
+        node = imgNode;
+      } else if (tileMeta) {
+        node = new Konva.Rect({
+          width,
+          height,
+          fillPatternImage: getTileCanvas(tileMeta.id, tileStyle),
+          fillPatternRepeat: 'repeat',
+          fillPatternScale: {x: tileScale, y: tileScale},
+          listening: false,
+        });
+        node.setAttr('fillTileId', tileMeta.id);
+        node.setAttr('fillTileStyle', tileStyle);
+        node.setAttr('fillTileScale', tileScale);
+      } else {
+        node = new Konva.Rect({
+          width,
+          height,
+          fill: style.fill || '#ffffff',
+          listening: false,
+        });
+      }
+    }
+
+    if (!node) return null;
+
+    node.setAttrs({
+      x: t.x || 0,
+      y: t.y || 0,
+      scaleX: t.scaleX ?? 1,
+      scaleY: t.scaleY ?? 1,
+      rotation: t.rotation || 0,
+    });
+
+    return node;
+  }
+
+  loadImage(src) {
+    if (!src) return Promise.reject(new Error('Missing image src'));
+    const cached = this.imageCache.get(src);
+    if (cached && cached.complete && cached.naturalWidth > 0) {
+      return Promise.resolve(cached);
+    }
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        this.imageCache.set(src, img);
+        resolve(img);
+      };
+      img.onerror = (err) => reject(err);
+      img.src = src;
+    });
+  }
+
+  absorbAnimationOffset(node) {
+    const animPart = node?.getAttr?.('animPart');
+    if (!animPart) return;
+    const baseX = animPart.getAttr('baseCenterX') ?? 0;
+    const baseY = animPart.getAttr('baseCenterY') ?? 0;
+    const localDx = (animPart.x() || 0) - baseX;
+    const localDy = (animPart.y() || 0) - baseY;
+
+    if (Math.abs(localDx) > 0.5 || Math.abs(localDy) > 0.5) {
+      const sx = node.scaleX() || 1;
+      const sy = node.scaleY() || 1;
+      const rad = ((node.rotation() || 0) * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const scaledX = localDx * sx;
+      const scaledY = localDy * sy;
+      const parentDx = scaledX * cos - scaledY * sin;
+      const parentDy = scaledX * sin + scaledY * cos;
+
+      node.x(clamp(node.x() + parentDx, -60, this.boardWidth - 20));
+      node.y(clamp(node.y() + parentDy, -60, this.boardHeight - 20));
+    }
+
+    if (animPart.getAttr('isDirtyAnim')) {
+      resetNodeAnimationPose(node);
+      animPart.setAttr('isDirtyAnim', false);
+      node.getLayer()?.batchDraw();
+      if (this.transformer.nodes().includes(node)) {
+        this.transformer.forceUpdate();
+        this.overlayLayer.batchDraw();
+      }
+    }
+  }
+
+  attachNodeEvents(node, objId) {
+    node.on('mousedown touchstart', (e) => {
+      if (!this.sync.canEdit()) return;
+      if (this.tool === 'select' && !this.spacePanning) {
+        e.cancelBubble = true;
+        this.pendingDragId = objId;
+        this.absorbAnimationOffset(node);
+        this.selectObject(objId);
+      } else if (this.tool === 'fill') {
+        const obj = this.sync.state.objects[objId];
+        if (obj && (obj.type === 'rect' || obj.type === 'ellipse')) {
+          e.cancelBubble = true;
+          this.fillVectorShape(objId);
+        }
+      }
+    });
+
+    node.on('dblclick dbltap', (e) => {
+      if (!this.sync.canEdit()) return;
+      const obj = this.sync.state.objects[objId];
+      if (obj && obj.type === 'text') {
+        e.cancelBubble = true;
+        this.openTextEditorForExisting(objId);
+      }
+    });
+
+    node.on('dragstart transformstart', () => {
+      if (!this.sync.canEdit()) return;
+      this.activeTransformId = objId;
+      const current = this.sync.state.objects[objId];
+      this.transformBeforeSnapshot = current ? deepClone(current) : null;
+    });
+
+    node.on('dragmove transform', () => {
+      if (!this.sync.canEdit()) return;
+      const now = Date.now();
+      if (now - this.lastLiveEmitAt >= 90) {
+        this.lastLiveEmitAt = now;
+        this.emitNodeTransform(objId, node, false);
+      }
+    });
+
+    node.on('dragend transformend', () => {
+      this.pendingDragId = null;
+      if (!this.sync.canEdit()) {
+        this.activeTransformId = null;
+        this.transformBeforeSnapshot = null;
+        return;
+      }
+      const updated = this.emitNodeTransform(objId, node, true);
+      if (updated && this.transformBeforeSnapshot) {
+        this.pushHistory({
+          kind: 'update',
+          before: this.transformBeforeSnapshot,
+          after: deepClone(updated),
+        });
+      }
+      this.activeTransformId = null;
+      this.transformBeforeSnapshot = null;
+    });
+  }
+
+  emitNodeTransform(objId, node, finalize) {
+    const existing = this.sync.state.objects[objId];
+    if (!existing) return null;
+    const updated = {
+      ...existing,
+      version: (existing.version || 1) + 1,
+      transform: {
+        x: Math.round(node.x() * 100) / 100,
+        y: Math.round(node.y() * 100) / 100,
+        scaleX: Math.round(node.scaleX() * 1000) / 1000,
+        scaleY: Math.round(node.scaleY() * 1000) / 1000,
+        rotation: Math.round(node.rotation() * 100) / 100,
+      },
+    };
+    this.sync.commitLocalPatch({upserts: [updated]});
+    if (finalize) {
+      this.onSelectionChange?.(this.getSelectedObject());
+    }
+    return updated;
+  }
+
+  // ============================================
+  // Stage Pointer & Touch Interaction
+  // ============================================
+  bindStageEvents() {
+    // Wheel zoom
+    this.stage.on('wheel', (e) => {
+      e.evt.preventDefault();
+      const pointer = this.stage.getPointerPosition();
+      if (!pointer) return;
+      const factor = e.evt.deltaY > 0 ? 1 / 1.12 : 1.12;
+      this.setZoom(this.getZoom() * factor, pointer);
+    });
+
+    // Two-finger pinch zoom & pan on touch devices
+    this.containerEl.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length !== 2) return;
+        e.preventDefault();
+        this.cancelDraft();
+
+        const [t1, t2] = [e.touches[0], e.touches[1]];
+        const rect = this.containerEl.getBoundingClientRect();
+        const p1 = {x: t1.clientX - rect.left, y: t1.clientY - rect.top};
+        const p2 = {x: t2.clientX - rect.left, y: t2.clientY - rect.top};
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const center = {x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2};
+
+        if (this.lastPinchDist > 0 && this.lastPinchCenter) {
+          const oldScale = this.stage.scaleX();
+          const nextScale = clamp(
+            oldScale * (dist / this.lastPinchDist),
+            MIN_ZOOM,
+            MAX_ZOOM,
+          );
+          const boardPt = {
+            x: (this.lastPinchCenter.x - this.stage.x()) / oldScale,
+            y: (this.lastPinchCenter.y - this.stage.y()) / oldScale,
+          };
+          this.stage.scale({x: nextScale, y: nextScale});
+          this.stage.position({
+            x: center.x - boardPt.x * nextScale,
+            y: center.y - boardPt.y * nextScale,
+          });
+          this.stage.batchDraw();
+          this.onZoomChange?.(nextScale);
+        }
+
+        this.lastPinchDist = dist;
+        this.lastPinchCenter = center;
+      },
+      {passive: false},
+    );
+
+    this.containerEl.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        this.lastPinchDist = 0;
+        this.lastPinchCenter = null;
+      }
+    });
+
+    this.stage.on('mousedown touchstart', (e) => {
+      // Ignore multi-touch (handled by pinch-zoom)
+      if (e.evt.touches && e.evt.touches.length > 1) {
+        this.cancelDraft();
+        return;
+      }
+
+      const pointer = this.stage.getPointerPosition();
+      if (!pointer) return;
+
+      // Middle mouse button or Pan tool or Space key => pan camera
+      const isMiddleBtn = e.evt.button === 1;
+      if (isMiddleBtn || this.tool === 'pan' || this.spacePanning) {
+        this.isPanning = true;
+        this.panStartPointer = pointer;
+        this.panStartStagePos = {x: this.stage.x(), y: this.stage.y()};
+        this.updateCursor();
+        return;
+      }
+
+      // Close inline text editor if clicking stage outside
+      if (this.activeTextEdit) {
+        this.closeTextEditor(true);
+        return;
+      }
+
+      // Check edit permission (teacher always ok; student blocked when paused)
+      if (!this.sync.canEdit()) {
+        this.onToast?.('Drawing is paused by your teacher');
+        return;
+      }
+
+      if (this.tool === 'select') {
+        const clickedEmpty =
+          e.target === this.stage || e.target === this.paperRect;
+        if (clickedEmpty) {
+          this.selectObject(null);
+        }
+        return;
+      }
+
+      const boardPt = this.screenToBoard(pointer.x, pointer.y);
+
+      if (this.tool === 'text') {
+        this.openTextEditorAt(boardPt);
+        return;
+      }
+
+      if (this.tool === 'fill') {
+        this.runFloodFillAt(boardPt);
+        return;
+      }
+
+      if (
+        this.tool === 'pen' ||
+        this.tool === 'eraser' ||
+        this.tool === 'line' ||
+        this.tool === 'rect' ||
+        this.tool === 'ellipse'
+      ) {
+        this.startDraft(this.tool, boardPt);
+      }
+    });
+
+    this.stage.on('mousemove touchmove', (e) => {
+      if (e.evt.touches && e.evt.touches.length > 1) return;
+      const pointer = this.stage.getPointerPosition();
+      if (!pointer) return;
+
+      if (this.isPanning && this.panStartPointer && this.panStartStagePos) {
+        this.stage.position({
+          x: this.panStartStagePos.x + (pointer.x - this.panStartPointer.x),
+          y: this.panStartStagePos.y + (pointer.y - this.panStartPointer.y),
+        });
+        this.stage.batchDraw();
+        return;
+      }
+
+      if (this.isDrawing) {
+        const boardPt = this.screenToBoard(pointer.x, pointer.y);
+        this.updateDraft(boardPt);
+      }
+    });
+
+    const endInteraction = () => {
+      this.pendingDragId = null;
+      if (this.isPanning) {
+        this.isPanning = false;
+        this.panStartPointer = null;
+        this.panStartStagePos = null;
+        this.updateCursor();
+      }
+      if (this.isDrawing) {
+        this.finishDraft();
+      }
+    };
+
+    this.stage.on('mouseup touchend touchcancel', endInteraction);
+    window.addEventListener('mouseup', endInteraction);
+    window.addEventListener('touchend', endInteraction);
+    window.addEventListener('touchcancel', endInteraction);
+  }
+
+  // ============================================
+  // Draft Drawing (Isolated from Remote Sync!)
+  // ============================================
+  startDraft(tool, pt) {
+    this.cancelDraft();
+    const Konva = window.Konva;
+    this.isDrawing = true;
+    this.draftType = tool;
+    this.draftStart = pt;
+
+    if (tool === 'pen') {
+      this.draftPoints = [pt.x, pt.y, pt.x + 0.1, pt.y + 0.1];
+      this.draftNode = this.createStyledShapeNode(
+        Konva,
+        (extra) =>
+          new Konva.Line({
+            points: this.draftPoints,
+            tension: 0.4,
+            lineCap: 'round',
+            lineJoin: 'round',
+            listening: false,
+            ...extra,
+          }),
+        {
+          stroke: this.color,
+          strokeWidth: this.brushSize,
+          lineStyle: this.lineStyle,
+        },
+      );
+      this.draftGroup.add(this.draftNode);
+      this.overlayLayer.batchDraw();
+    } else if (tool === 'eraser') {
+      this.draftPoints = [pt.x, pt.y, pt.x + 0.1, pt.y + 0.1];
+      this.draftNode = new Konva.Line({
+        id: '__local_draft_eraser',
+        points: this.draftPoints,
+        stroke: '#000000',
+        strokeWidth: this.eraserSize,
+        tension: 0.35,
+        lineCap: 'round',
+        lineJoin: 'round',
+        globalCompositeOperation: 'destination-out',
+        listening: false,
+      });
+      this.drawingLayer.add(this.draftNode);
+      this.drawingLayer.batchDraw();
+    } else if (tool === 'line') {
+      this.draftPoints = [pt.x, pt.y, pt.x, pt.y];
+      this.draftNode = this.createStyledShapeNode(
+        Konva,
+        (extra) =>
+          new Konva.Line({
+            points: this.draftPoints,
+            lineCap: 'round',
+            lineJoin: 'round',
+            listening: false,
+            ...extra,
+          }),
+        {
+          stroke: this.color,
+          strokeWidth: this.brushSize,
+          lineStyle: this.lineStyle,
+        },
+      );
+      this.draftGroup.add(this.draftNode);
+      this.overlayLayer.batchDraw();
+    } else if (tool === 'rect') {
+      const fillAttrs = this.resolveShapeFillAttrs();
+      this.draftNode = this.createStyledShapeNode(
+        Konva,
+        (extra) =>
+          new Konva.Rect({
+            width: 1,
+            height: 1,
+            cornerRadius: 6,
+            ...fillAttrs,
+            listening: false,
+            ...extra,
+          }),
+        {
+          stroke: this.color,
+          strokeWidth: this.brushSize,
+          lineStyle: this.lineStyle,
+        },
+      );
+      this.draftNode.position({x: pt.x, y: pt.y});
+      this.draftGroup.add(this.draftNode);
+      this.overlayLayer.batchDraw();
+    } else if (tool === 'ellipse') {
+      const fillAttrs = this.resolveShapeFillAttrs();
+      this.draftNode = this.createStyledShapeNode(
+        Konva,
+        (extra) =>
+          new Konva.Ellipse({
+            radiusX: 1,
+            radiusY: 1,
+            ...fillAttrs,
+            listening: false,
+            ...extra,
+          }),
+        {
+          stroke: this.color,
+          strokeWidth: this.brushSize,
+          lineStyle: this.lineStyle,
+        },
+      );
+      this.draftNode.position({x: pt.x, y: pt.y});
+      this.draftGroup.add(this.draftNode);
+      this.overlayLayer.batchDraw();
+    }
+  }
+
+  resolveShapeFill() {
+    if (this.shapeFillMode === 'solid') return this.color;
+    if (this.shapeFillMode === 'tint') return hexToRgba(this.color, 0.22);
+    if (this.shapeFillMode === 'tile') {
+      return getTileMeta(this.fillTile)?.fallbackColor || this.color;
+    }
+    return undefined;
+  }
+
+  resolveShapeFillAttrs() {
+    if (this.shapeFillMode === 'tile') {
+      const tileMeta = getTileMeta(this.fillTile);
+      if (tileMeta) {
+        return {
+          fill: undefined,
+          fillPatternImage: getTileCanvas(tileMeta.id, this.fillTileStyle),
+          fillPatternRepeat: 'repeat',
+          fillPatternScale: {x: this.fillTileScale, y: this.fillTileScale},
+        };
+      }
+    }
+    return {fill: this.resolveShapeFill()};
+  }
+
+  updateDraft(pt) {
+    if (!this.draftNode || !this.draftStart) return;
+
+    if (this.draftType === 'pen' || this.draftType === 'eraser') {
+      const len = this.draftPoints.length;
+      const lastX = this.draftPoints[len - 2];
+      const lastY = this.draftPoints[len - 1];
+      if (Math.hypot(pt.x - lastX, pt.y - lastY) < 2) return;
+      this.draftPoints.push(
+        Math.round(pt.x * 10) / 10,
+        Math.round(pt.y * 10) / 10,
+      );
+      this.applyPointsToDraftNode(this.draftPoints);
+      if (this.draftType === 'eraser') {
+        this.drawingLayer.batchDraw();
+      } else {
+        this.overlayLayer.batchDraw();
+      }
+    } else if (this.draftType === 'line') {
+      this.draftPoints = [this.draftStart.x, this.draftStart.y, pt.x, pt.y];
+      this.applyPointsToDraftNode(this.draftPoints);
+      this.overlayLayer.batchDraw();
+    } else if (this.draftType === 'rect') {
+      const x = Math.min(this.draftStart.x, pt.x);
+      const y = Math.min(this.draftStart.y, pt.y);
+      const w = Math.max(2, Math.abs(pt.x - this.draftStart.x));
+      const h = Math.max(2, Math.abs(pt.y - this.draftStart.y));
+      this.draftNode.position({x, y});
+      this.forEachChildOrSelf(this.draftNode, (shape) => {
+        shape.width(w);
+        shape.height(h);
+      });
+      this.overlayLayer.batchDraw();
+    } else if (this.draftType === 'ellipse') {
+      const cx = (this.draftStart.x + pt.x) / 2;
+      const cy = (this.draftStart.y + pt.y) / 2;
+      const rx = Math.max(2, Math.abs(pt.x - this.draftStart.x) / 2);
+      const ry = Math.max(2, Math.abs(pt.y - this.draftStart.y) / 2);
+      this.draftNode.position({x: cx, y: cy});
+      this.forEachChildOrSelf(this.draftNode, (shape) => {
+        shape.radiusX(rx);
+        shape.radiusY(ry);
+      });
+      this.overlayLayer.batchDraw();
+    }
+  }
+
+  forEachChildOrSelf(node, fn) {
+    if (node.getClassName() === 'Group') {
+      for (const child of node.getChildren()) {
+        fn(child);
+      }
+    } else {
+      fn(node);
+    }
+  }
+
+  applyPointsToDraftNode(points) {
+    this.forEachChildOrSelf(this.draftNode, (shape) => {
+      shape.points(points);
+    });
+  }
+
+  finishDraft() {
+    const type = this.draftType;
+    const node = this.draftNode;
+    const pts = this.draftPoints;
+    const start = this.draftStart;
+
+    this.cancelDraft();
+    if (!node || !type || !this.sync.canEdit()) return;
+
+    const zIndex = this.nextZIndex('drawing');
+    let newObj = null;
+
+    if (type === 'pen' && pts.length >= 4) {
+      // Normalize points relative to bounding box origin so selection/transform rotates cleanly
+      const {minX, minY, relPoints} = this.normalizePoints(pts);
+      newObj = {
+        id: createId('stk'),
+        type: 'stroke',
+        version: 1,
+        layer: 'drawing',
+        zIndex,
+        transform: {x: minX, y: minY, scaleX: 1, scaleY: 1, rotation: 0},
+        style: {
+          stroke: this.color,
+          strokeWidth: this.brushSize,
+          lineStyle: this.lineStyle,
+        },
+        data: {points: relPoints},
+      };
+    } else if (type === 'eraser' && pts.length >= 4) {
+      newObj = {
+        id: createId('ers'),
+        type: 'eraser',
+        version: 1,
+        layer: 'drawing',
+        zIndex,
+        transform: {x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0},
+        style: {
+          strokeWidth: this.eraserSize,
+        },
+        data: {points: pts},
+      };
+    } else if (type === 'line' && pts.length === 4) {
+      if (Math.hypot(pts[2] - pts[0], pts[3] - pts[1]) < 4) return;
+      const {minX, minY, relPoints} = this.normalizePoints(pts);
+      newObj = {
+        id: createId('lin'),
+        type: 'line',
+        version: 1,
+        layer: 'drawing',
+        zIndex,
+        transform: {x: minX, y: minY, scaleX: 1, scaleY: 1, rotation: 0},
+        style: {
+          stroke: this.color,
+          strokeWidth: this.brushSize,
+          lineStyle: this.lineStyle,
+        },
+        data: {points: relPoints},
+      };
+    } else if (type === 'rect' && start) {
+      const box = this.getDraftGeometry(node);
+      if (box.width < 6 && box.height < 6) return;
+      const tileStyle =
+        this.shapeFillMode === 'tile'
+          ? {
+              fillTile: this.fillTile,
+              fillTileStyle: this.fillTileStyle,
+              fillTileScale: this.fillTileScale,
+            }
+          : {};
+      newObj = {
+        id: createId('rct'),
+        type: 'rect',
+        version: 1,
+        layer: 'drawing',
+        zIndex,
+        transform: {x: box.x, y: box.y, scaleX: 1, scaleY: 1, rotation: 0},
+        style: {
+          stroke: this.color,
+          strokeWidth: this.brushSize,
+          fill: this.resolveShapeFill() || 'transparent',
+          ...tileStyle,
+          lineStyle: this.lineStyle,
+        },
+        data: {width: box.width, height: box.height},
+      };
+    } else if (type === 'ellipse' && start) {
+      const box = this.getDraftGeometry(node);
+      if (box.radiusX < 4 && box.radiusY < 4) return;
+      const tileStyle =
+        this.shapeFillMode === 'tile'
+          ? {
+              fillTile: this.fillTile,
+              fillTileStyle: this.fillTileStyle,
+              fillTileScale: this.fillTileScale,
+            }
+          : {};
+      newObj = {
+        id: createId('elp'),
+        type: 'ellipse',
+        version: 1,
+        layer: 'drawing',
+        zIndex,
+        transform: {x: box.x, y: box.y, scaleX: 1, scaleY: 1, rotation: 0},
+        style: {
+          stroke: this.color,
+          strokeWidth: this.brushSize,
+          fill: this.resolveShapeFill() || 'transparent',
+          ...tileStyle,
+          lineStyle: this.lineStyle,
+        },
+        data: {radiusX: box.radiusX, radiusY: box.radiusY},
+      };
+    }
+
+    if (newObj) {
+      this.createLocalObject(newObj);
+    }
+  }
+
+  getDraftGeometry(node) {
+    const first =
+      node.getClassName() === 'Group' ? node.getChildren()[0] : node;
+    return {
+      x: Math.round(node.x() * 10) / 10,
+      y: Math.round(node.y() * 10) / 10,
+      width: first.width ? Math.round(first.width() * 10) / 10 : 0,
+      height: first.height ? Math.round(first.height() * 10) / 10 : 0,
+      radiusX: first.radiusX ? Math.round(first.radiusX() * 10) / 10 : 0,
+      radiusY: first.radiusY ? Math.round(first.radiusY() * 10) / 10 : 0,
+    };
+  }
+
+  normalizePoints(pts) {
+    let minX = Infinity;
+    let minY = Infinity;
+    for (let i = 0; i < pts.length; i += 2) {
+      if (pts[i] < minX) minX = pts[i];
+      if (pts[i + 1] < minY) minY = pts[i + 1];
+    }
+    minX = Math.round(minX * 10) / 10;
+    minY = Math.round(minY * 10) / 10;
+    const relPoints = [];
+    for (let i = 0; i < pts.length; i += 2) {
+      relPoints.push(
+        Math.round((pts[i] - minX) * 10) / 10,
+        Math.round((pts[i + 1] - minY) * 10) / 10,
+      );
+    }
+    return {minX, minY, relPoints};
+  }
+
+  cancelDraft() {
+    if (this.draftNode) {
+      this.draftNode.destroy();
+      this.draftNode = null;
+      this.overlayLayer.batchDraw();
+      this.drawingLayer.batchDraw();
+    }
+    this.isDrawing = false;
+    this.draftType = null;
+    this.draftPoints = [];
+    this.draftStart = null;
+  }
+
+  // ============================================
+  // Fill Bucket (Vector Shapes + Flood Fill + Tiles)
+  // ============================================
+  fillVectorShape(objId) {
+    const existing = this.sync.state.objects[objId];
+    if (!existing) return;
+    const before = deepClone(existing);
+    const nextStyle = {...existing.style};
+
+    if (this.fillMode === 'tile') {
+      const tileMeta = getTileMeta(this.fillTile);
+      nextStyle.fill = tileMeta?.fallbackColor || this.color;
+      nextStyle.fillTile = this.fillTile;
+      nextStyle.fillTileStyle = this.fillTileStyle;
+      nextStyle.fillTileScale = this.fillTileScale;
+    } else {
+      nextStyle.fill = this.color;
+      delete nextStyle.fillTile;
+      delete nextStyle.fillTileStyle;
+      delete nextStyle.fillTileScale;
+    }
+
+    const updated = {
+      ...existing,
+      version: (existing.version || 1) + 1,
+      style: nextStyle,
+    };
+    this.sync.commitLocalPatch({upserts: [updated]});
+    this.upsertNode(updated, true);
+    this.updateNodeInteractivity();
+    this.pushHistory({
+      kind: 'update',
+      before,
+      after: deepClone(updated),
+    });
+  }
+
+  /**
+   * Temporarily flattens all tile-textured nodes on drawingLayer into uniform
+   * solid colors while rasterizing boundaries for flood fill, so internal tile
+   * details (like clouds in Sky or blades in Grass) never block a subsequent fill.
+   */
+  withFlatTileNodes(fn) {
+    const restorers = [];
+    for (const node of this.drawingLayer.getChildren()) {
+      const tileId = node.getAttr('fillTileId');
+      if (!tileId) continue;
+
+      if (node.getClassName() === 'Image') {
+        const flatMask = node.getAttr('flatMaskImg');
+        const tiledCanvas = node.getAttr('tiledCompositeCanvas');
+        if (flatMask && tiledCanvas) {
+          node.image(flatMask);
+          restorers.push(() => node.image(tiledCanvas));
+        }
+      } else {
+        const primary =
+          node.getClassName() === 'Group' ? node.getChildren()[0] : node;
+        if (primary && typeof primary.fillPatternImage === 'function') {
+          const prevImg = primary.fillPatternImage();
+          const prevScale = primary.fillPatternScale();
+          const prevFill = primary.fill();
+          primary.fillPatternImage(null);
+          primary.fill(getTileFlatCss(tileId));
+          restorers.push(() => {
+            primary.fill(prevFill);
+            primary.fillPatternImage(prevImg);
+            if (prevScale) primary.fillPatternScale(prevScale);
+          });
+        }
+      }
+    }
+
+    try {
+      return fn();
+    } finally {
+      for (const restore of restorers) {
+        restore();
+      }
+    }
+  }
+
+  /**
+   * Computes zIndex for a new flood-fill region so fills stack chronologically
+   * above earlier fills and below pen/shape outlines, unless an eraser sits
+   * higher (in which case the new fill must render above the old eraser).
+   */
+  computeFillZIndex() {
+    let maxFillZ = -Infinity;
+    let minStrokeZ = Infinity;
+    let maxEraserZ = -Infinity;
+
+    for (const obj of Object.values(this.sync.state.objects)) {
+      if (obj.layer !== 'drawing' || typeof obj.zIndex !== 'number') continue;
+      if (obj.type === 'fill') {
+        if (obj.zIndex > maxFillZ) maxFillZ = obj.zIndex;
+      } else if (obj.type === 'eraser') {
+        if (obj.zIndex > maxEraserZ) maxEraserZ = obj.zIndex;
+      } else {
+        if (obj.zIndex < minStrokeZ) minStrokeZ = obj.zIndex;
+      }
+    }
+
+    // If an eraser exists on the drawing layer, place new fills above it so they aren't cut out
+    if (maxEraserZ > -Infinity) {
+      return this.nextZIndex('drawing');
+    }
+
+    if (maxFillZ === -Infinity) {
+      return Math.min(-100000, minStrokeZ - 100000);
+    }
+
+    if (maxFillZ + 1 < minStrokeZ) {
+      return maxFillZ + 1;
+    }
+
+    if (maxFillZ < minStrokeZ) {
+      return (maxFillZ + minStrokeZ) / 2;
+    }
+
+    return this.nextZIndex('drawing');
+  }
+
+  runFloodFillAt(boardPt) {
+    const bx = Math.floor(boardPt.x);
+    const by = Math.floor(boardPt.y);
+    if (bx < 0 || by < 0 || bx >= this.boardWidth || by >= this.boardHeight) {
+      return;
+    }
+
+    const w = Math.round(this.boardWidth * FLOOD_SCALE);
+    const h = Math.round(this.boardHeight * FLOOD_SCALE);
+    const sx = clamp(Math.floor(bx * FLOOD_SCALE), 0, w - 1);
+    const sy = clamp(Math.floor(by * FLOOD_SCALE), 0, h - 1);
+
+    // Rasterize drawingLayer cleanly into offscreen canvas with flat tile masks
+    const offscreen = document.createElement('canvas');
+    offscreen.width = w;
+    offscreen.height = h;
+    const ctx = offscreen.getContext('2d', {willReadFrequently: true});
+    if (!ctx) return;
+
+    const drawingCanvas = this.withFlatTileNodes(() =>
+      this.drawingLayer.toCanvas({
+        x: this.stage.x(),
+        y: this.stage.y(),
+        width: this.boardWidth * this.stage.scaleX(),
+        height: this.boardHeight * this.stage.scaleY(),
+        pixelRatio: FLOOD_SCALE / this.stage.scaleX(),
+      }),
+    );
+    ctx.drawImage(drawingCanvas, 0, 0, w, h);
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+
+    const startIdx = (sy * w + sx) * 4;
+    const targetR = data[startIdx];
+    const targetG = data[startIdx + 1];
+    const targetB = data[startIdx + 2];
+    const targetA = data[startIdx + 3];
+
+    const isTileFill = this.fillMode === 'tile';
+    const tileMeta = isTileFill ? getTileMeta(this.fillTile) : null;
+    const [fillR, fillG, fillB] = tileMeta
+      ? tileMeta.flatMaskColor
+      : hexToRgbBytes(this.color);
+
+    // Skip redundant fill if clicking an area already filled with the exact same color or same tile+scale
+    if (
+      targetA > 240 &&
+      Math.abs(targetR - fillR) < 6 &&
+      Math.abs(targetG - fillG) < 6 &&
+      Math.abs(targetB - fillB) < 6
+    ) {
+      if (!tileMeta) return;
+      const topMatchingFill = Object.values(this.sync.state.objects)
+        .filter(
+          (o) =>
+            o.type === 'fill' &&
+            o.layer === 'drawing' &&
+            o.style?.fillTile === tileMeta.id,
+        )
+        .sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0))[0];
+      if (
+        topMatchingFill &&
+        normalizeTileStyle(topMatchingFill.style?.fillTileStyle) === this.fillTileStyle &&
+        (Number(topMatchingFill.style?.fillTileScale) || 1) === this.fillTileScale
+      ) {
+        return;
+      }
+    }
+
+    const tolerance = 32;
+    const matchesTarget = (idx) => {
+      if (targetA < 20) {
+        return data[idx + 3] < 45;
+      }
+      return (
+        Math.abs(data[idx] - targetR) <= tolerance &&
+        Math.abs(data[idx + 1] - targetG) <= tolerance &&
+        Math.abs(data[idx + 2] - targetB) <= tolerance &&
+        Math.abs(data[idx + 3] - targetA) <= tolerance
+      );
+    };
+
+    const visited = new Uint8Array(w * h);
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = w;
+    outCanvas.height = h;
+    const outCtx = outCanvas.getContext('2d');
+    const outData = outCtx.createImageData(w, h);
+    const outBytes = outData.data;
+
+    const stack = [sx, sy];
+    let minX = sx;
+    let maxX = sx;
+    let minY = sy;
+    let maxY = sy;
+    let filledPixels = 0;
+
+    while (stack.length > 0) {
+      const y = stack.pop();
+      let x = stack.pop();
+
+      while (x >= 0 && !visited[y * w + x] && matchesTarget((y * w + x) * 4)) {
+        x--;
+      }
+      x++;
+
+      let spanAbove = false;
+      let spanBelow = false;
+
+      while (x < w && !visited[y * w + x] && matchesTarget((y * w + x) * 4)) {
+        const pos = y * w + x;
+        visited[pos] = 1;
+        const p4 = pos * 4;
+        outBytes[p4] = fillR;
+        outBytes[p4 + 1] = fillG;
+        outBytes[p4 + 2] = fillB;
+        outBytes[p4 + 3] = 255;
+
+        filledPixels++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+
+        if (y > 0) {
+          const upMatch =
+            !visited[(y - 1) * w + x] && matchesTarget(((y - 1) * w + x) * 4);
+          if (!spanAbove && upMatch) {
+            stack.push(x, y - 1);
+            spanAbove = true;
+          } else if (spanAbove && !upMatch) {
+            spanAbove = false;
+          }
+        }
+
+        if (y < h - 1) {
+          const downMatch =
+            !visited[(y + 1) * w + x] && matchesTarget(((y + 1) * w + x) * 4);
+          if (!spanBelow && downMatch) {
+            stack.push(x, y + 1);
+            spanBelow = true;
+          } else if (spanBelow && !downMatch) {
+            spanBelow = false;
+          }
+        }
+        x++;
+      }
+    }
+
+    if (filledPixels < 4) return;
+
+    const zIndex = this.computeFillZIndex();
+    const fillStyle = tileMeta
+      ? {
+          fill: tileMeta.fallbackColor,
+          fillTile: tileMeta.id,
+          fillTileStyle: this.fillTileStyle,
+          fillTileScale: this.fillTileScale,
+        }
+      : {fill: this.color};
+
+    // If virtually the entire board matched (no large enclosed regions), store lightweight rect
+    const totalPixels = w * h;
+    if (filledPixels / totalPixels > 0.985) {
+      const bgFillObj = {
+        id: createId('fil'),
+        type: 'fill',
+        version: 1,
+        layer: 'drawing',
+        zIndex,
+        transform: {x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0},
+        style: fillStyle,
+        data: {width: this.boardWidth, height: this.boardHeight},
+      };
+      this.createLocalObject(bgFillObj);
+      return;
+    }
+
+    // Crop tight bounding box with 1px bleed to prevent hairline gaps against strokes
+    const cropX = Math.max(0, minX - 1);
+    const cropY = Math.max(0, minY - 1);
+    const cropW = Math.min(w - cropX, maxX - minX + 3);
+    const cropH = Math.min(h - cropY, maxY - minY + 3);
+
+    outCtx.putImageData(outData, 0, 0);
+    const cropped = document.createElement('canvas');
+    cropped.width = cropW;
+    cropped.height = cropH;
+    const cctx = cropped.getContext('2d');
+    cctx.drawImage(outCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+    // Lightweight 1-color silhouette PNG (tile pattern is composited at full resolution on render)
+    const dataUrl = cropped.toDataURL('image/png');
+
+    const fillObj = {
+      id: createId('fil'),
+      type: 'fill',
+      version: 1,
+      layer: 'drawing',
+      zIndex,
+      transform: {
+        x: cropX / FLOOD_SCALE,
+        y: cropY / FLOOD_SCALE,
+        scaleX: 1,
+        scaleY: 1,
+        rotation: 0,
+      },
+      style: fillStyle,
+      data: {
+        width: cropW / FLOOD_SCALE,
+        height: cropH / FLOOD_SCALE,
+        dataUrl,
+      },
+    };
+    this.createLocalObject(fillObj);
+  }
+
+  // ============================================
+  // Inline Text Tool
+  // ============================================
+  bindTextEditorEvents() {
+    this.textCommitBtn.addEventListener('click', () => this.closeTextEditor(true));
+    this.textCancelBtn.addEventListener('click', () => this.closeTextEditor(false));
+    this.textEditorInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.closeTextEditor(false);
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.closeTextEditor(true);
+      }
+    });
+  }
+
+  openTextEditorAt(boardPt) {
+    const screenPt = this.boardToScreen(boardPt.x, boardPt.y);
+    this.activeTextEdit = {
+      mode: 'create',
+      boardPt,
+    };
+    this.showTextOverlay(screenPt, '', this.textSize, this.color);
+  }
+
+  openTextEditorForExisting(objId) {
+    const obj = this.sync.state.objects[objId];
+    if (!obj || obj.type !== 'text') return;
+    const screenPt = this.boardToScreen(obj.transform.x, obj.transform.y);
+    this.activeTextEdit = {
+      mode: 'edit',
+      objId,
+      before: deepClone(obj),
+    };
+    this.showTextOverlay(
+      screenPt,
+      obj.data?.text || '',
+      obj.style?.fontSize || 36,
+      obj.style?.fill || this.color,
+    );
+  }
+
+  showTextOverlay(screenPt, initialText, fontSize, color) {
+    const stageW = this.containerEl.clientWidth;
+    const stageH = this.containerEl.clientHeight;
+    const left = clamp(screenPt.x, 12, Math.max(12, stageW - 230));
+    const top = clamp(screenPt.y, 12, Math.max(12, stageH - 110));
+
+    this.textEditorWrapEl.style.left = `${left}px`;
+    this.textEditorWrapEl.style.top = `${top}px`;
+    this.textEditorInputEl.value = initialText;
+    this.textEditorInputEl.style.fontSize = `${clamp(fontSize * this.getZoom(), 16, 44)}px`;
+    this.textEditorInputEl.style.color = color;
+    this.textEditorWrapEl.classList.remove('is-hidden');
+    setTimeout(() => {
+      this.textEditorInputEl.focus();
+      this.textEditorInputEl.select();
+    }, 10);
+  }
+
+  closeTextEditor(commit) {
+    if (!this.activeTextEdit) return;
+    const edit = this.activeTextEdit;
+    const text = this.textEditorInputEl.value.trim();
+    this.activeTextEdit = null;
+    this.textEditorWrapEl.classList.add('is-hidden');
+
+    if (!commit || !this.sync.canEdit()) return;
+
+    if (edit.mode === 'create' && text) {
+      const obj = {
+        id: createId('txt'),
+        type: 'text',
+        version: 1,
+        layer: 'fg-stickers',
+        zIndex: this.nextZIndex('fg-stickers'),
+        transform: {
+          x: Math.round(edit.boardPt.x),
+          y: Math.round(edit.boardPt.y),
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+        },
+        style: {
+          fill: this.color,
+          fontSize: this.textSize,
+        },
+        data: {text},
+      };
+      this.createLocalObject(obj);
+      this.onToolAutoSwitch?.('select');
+      this.selectObject(obj.id);
+    } else if (edit.mode === 'edit') {
+      const existing = this.sync.state.objects[edit.objId];
+      if (!existing) return;
+      if (!text) {
+        this.deleteObject(edit.objId);
+        return;
+      }
+      const updated = {
+        ...existing,
+        version: (existing.version || 1) + 1,
+        data: {...existing.data, text},
+      };
+      this.sync.commitLocalPatch({upserts: [updated]});
+      this.upsertNode(updated, true);
+      this.updateNodeInteractivity();
+      this.pushHistory({
+        kind: 'update',
+        before: edit.before,
+        after: deepClone(updated),
+      });
+    }
+  }
+
+  // ============================================
+  // Stickers Placement from Existing Catalog DB
+  // ============================================
+  async placeCatalogSticker(item, options = {}) {
+    if (!this.sync.canEdit()) {
+      this.onToast?.('Drawing is paused by your teacher');
+      return;
+    }
+
+    const src = item.fileUrl || `/assets/drawing/${String(item.file || '').replace(/^\/+/, '')}`;
+    const targetSize = clamp(Number(options.size) || 180, 60, 480);
+    const layer = options.layer === 'bg-stickers' ? 'bg-stickers' : 'fg-stickers';
+
+    let width = targetSize;
+    let height = targetSize;
+    try {
+      const img = await this.loadImage(src);
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const ratio = img.naturalWidth / img.naturalHeight;
+        if (ratio >= 1) {
+          width = targetSize;
+          height = Math.round(targetSize / ratio);
+        } else {
+          height = targetSize;
+          width = Math.round(targetSize * ratio);
+        }
+      }
+    } catch {
+      this.onToast?.(`Could not load sticker image: ${item.file || item.id}`);
+      return;
+    }
+
+    let centerPt;
+    if (typeof options.clientX === 'number' && typeof options.clientY === 'number') {
+      centerPt = this.clientToBoard(options.clientX, options.clientY);
+    } else {
+      const base = this.getViewportCenterInBoard();
+      const offset = (this.placeOffsetCounter % 5) * 24 - 48;
+      this.placeOffsetCounter += 1;
+      centerPt = {x: base.x + offset, y: base.y + offset};
+    }
+
+    const x = clamp(Math.round(centerPt.x - width / 2), 16, this.boardWidth - width - 16);
+    const y = clamp(Math.round(centerPt.y - height / 2), 16, this.boardHeight - height - 16);
+
+    const isCharacter = Boolean(item.isCharacter);
+    const defaultAnimation = inferDefaultAnimation(item);
+
+    const stickerObj = {
+      id: createId('pic'),
+      type: 'sticker',
+      version: 1,
+      layer,
+      zIndex: this.nextZIndex(layer),
+      transform: {x, y, scaleX: 1, scaleY: 1, rotation: 0},
+      style: {},
+      data: {
+        catalogId: item.id,
+        baseId: item.baseId || '',
+        catalogStyle: item.style || '',
+        src,
+        name: item.name || {},
+        width,
+        height,
+        isCharacter,
+        animation: defaultAnimation,
+      },
+    };
+
+    this.createLocalObject(stickerObj);
+    this.onToolAutoSwitch?.('select');
+    this.selectObject(stickerObj.id);
+    if (defaultAnimation !== 'none' && !this.animationsPlaying) {
+      this.onToast?.('Press Play at the top to run animations!');
+    }
+  }
+
+  setSelectedAnimation(animationId) {
+    const obj = this.getSelectedObject();
+    if (!obj || obj.type !== 'sticker' || !this.sync.canEdit()) return;
+    if ((obj.data?.animation || 'none') === animationId) return;
+
+    const before = deepClone(obj);
+    const updated = {
+      ...obj,
+      version: (obj.version || 1) + 1,
+      data: {
+        ...obj.data,
+        animation: animationId,
+      },
+    };
+    this.sync.commitLocalPatch({upserts: [updated]});
+
+    const node = this.nodesById.get(updated.id);
+    if (node) {
+      if (animationId === 'none' || !this.animationsPlaying) {
+        resetNodeAnimationPose(node);
+        node.getAttr('animPart')?.setAttr('isDirtyAnim', false);
+        node.getLayer()?.batchDraw();
+      } else if (this.animLoop && !this.animLoop.isRunning()) {
+        this.animLoop.start();
+      }
+    }
+
+    this.onSelectionChange?.(updated);
+    this.pushHistory({
+      kind: 'update',
+      before,
+      after: deepClone(updated),
+    });
+
+    if (animationId !== 'none' && !this.animationsPlaying) {
+      this.onToast?.('Animation updated — press Play to watch!');
+    }
+  }
+
+  // ============================================
+  // Selection, Layering, Duplicate & Delete
+  // ============================================
+  selectObject(objId) {
+    if (!objId || !this.sync.canEdit()) {
+      this.selectedId = null;
+      if (this.transformer.nodes().length > 0) {
+        this.transformer.nodes([]);
+        this.overlayLayer.batchDraw();
+      }
+      this.onSelectionChange?.(null);
+      return;
+    }
+    const node = this.nodesById.get(objId);
+    const obj = this.sync.state.objects[objId];
+    if (!node || !obj) {
+      this.selectedId = null;
+      if (this.transformer.nodes().length > 0) {
+        this.transformer.nodes([]);
+        this.overlayLayer.batchDraw();
+      }
+      this.onSelectionChange?.(null);
+      return;
+    }
+
+    const alreadyAttached =
+      this.selectedId === objId &&
+      this.transformer.nodes().length === 1 &&
+      this.transformer.nodes()[0] === node;
+    this.selectedId = objId;
+    this.transformer.keepRatio(obj.type === 'sticker');
+    if (!alreadyAttached) {
+      this.transformer.nodes([node]);
+      this.overlayLayer.batchDraw();
+    }
+    this.onSelectionChange?.(obj);
+  }
+
+  getSelectedObject() {
+    if (!this.selectedId) return null;
+    return this.sync.state.objects[this.selectedId] || null;
+  }
+
+  moveSelectedToLayer(nextLayer) {
+    const obj = this.getSelectedObject();
+    if (!obj || !this.sync.canEdit() || obj.layer === nextLayer) return;
+    const before = deepClone(obj);
+    const updated = {
+      ...obj,
+      version: (obj.version || 1) + 1,
+      layer: nextLayer,
+      zIndex: this.nextZIndex(nextLayer),
+    };
+    this.sync.commitLocalPatch({upserts: [updated]});
+    this.upsertNode(updated, true);
+    this.updateNodeInteractivity();
+    this.selectObject(updated.id);
+    this.pushHistory({
+      kind: 'update',
+      before,
+      after: deepClone(updated),
+    });
+  }
+
+  stepSelectedOrder(direction) {
+    const obj = this.getSelectedObject();
+    if (!obj || !this.sync.canEdit()) return;
+    const sameLayer = Object.values(this.sync.state.objects)
+      .filter((o) => o.layer === obj.layer)
+      .sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+
+    const idx = sameLayer.findIndex((o) => o.id === obj.id);
+    if (idx === -1) return;
+
+    let nextZ = obj.zIndex || 0;
+    if (direction === 'up' && idx < sameLayer.length - 1) {
+      const above = sameLayer[idx + 1];
+      const above2 = sameLayer[idx + 2];
+      nextZ = above2 ? (above.zIndex + above2.zIndex) / 2 : above.zIndex + 10;
+    } else if (direction === 'down' && idx > 0) {
+      const below = sameLayer[idx - 1];
+      const below2 = sameLayer[idx - 2];
+      nextZ = below2 ? (below.zIndex + below2.zIndex) / 2 : below.zIndex - 10;
+    } else {
+      return;
+    }
+
+    const before = deepClone(obj);
+    const updated = {
+      ...obj,
+      version: (obj.version || 1) + 1,
+      zIndex: nextZ,
+    };
+    this.sync.commitLocalPatch({upserts: [updated]});
+    this.reorderAllLayers();
+    this.pushHistory({
+      kind: 'update',
+      before,
+      after: deepClone(updated),
+    });
+  }
+
+  duplicateSelected() {
+    const obj = this.getSelectedObject();
+    if (!obj || !this.sync.canEdit()) return;
+    const copy = deepClone(obj);
+    copy.id = createId(obj.type.slice(0, 3));
+    copy.version = 1;
+    copy.zIndex = this.nextZIndex(copy.layer);
+    copy.transform.x = clamp((copy.transform.x || 0) + 28, 12, this.boardWidth - 60);
+    copy.transform.y = clamp((copy.transform.y || 0) + 28, 12, this.boardHeight - 60);
+    this.createLocalObject(copy);
+    this.selectObject(copy.id);
+  }
+
+  deleteObject(objId) {
+    const obj = this.sync.state.objects[objId];
+    if (!obj || !this.sync.canEdit()) return;
+    const snapshot = deepClone(obj);
+
+    if (this.selectedId === objId) {
+      this.selectObject(null);
+    }
+    const node = this.nodesById.get(objId);
+    if (node) {
+      node.destroy();
+      this.nodesById.delete(objId);
+      this.stage.batchDraw();
+    }
+
+    this.sync.commitLocalPatch({deletes: [objId]});
+    this.pushHistory({kind: 'delete', obj: snapshot});
+  }
+
+  deleteSelected() {
+    if (this.selectedId) {
+      this.deleteObject(this.selectedId);
+    }
+  }
+
+  // ============================================
+  // Local Object Creation & Tombstone-Safe Undo/Redo
+  // ============================================
+  nextZIndex(layerName) {
+    let max = 0;
+    for (const obj of Object.values(this.sync.state.objects)) {
+      if (obj.layer === layerName && typeof obj.zIndex === 'number' && obj.zIndex > max) {
+        max = obj.zIndex;
+      }
+    }
+    return max + 10;
+  }
+
+  minZIndex(layerName) {
+    let min = 10;
+    for (const obj of Object.values(this.sync.state.objects)) {
+      if (obj.layer === layerName && typeof obj.zIndex === 'number' && obj.zIndex < min) {
+        min = obj.zIndex;
+      }
+    }
+    return min;
+  }
+
+  createLocalObject(obj, recordHistory = true) {
+    this.sync.commitLocalPatch({upserts: [obj]});
+    this.upsertNode(obj, true);
+    this.updateNodeInteractivity();
+    if (recordHistory) {
+      this.pushHistory({kind: 'create', obj: deepClone(obj)});
+    }
+  }
+
+  pushHistory(entry) {
+    this.undoStack.push(entry);
+    if (this.undoStack.length > this.maxHistory) {
+      this.undoStack.shift();
+    }
+    this.redoStack = [];
+    this.notifyHistory();
+  }
+
+  notifyHistory() {
+    this.onHistoryChange?.({
+      canUndo: this.undoStack.length > 0 && this.sync.canEdit(),
+      canRedo: this.redoStack.length > 0 && this.sync.canEdit(),
+    });
+  }
+
+  rewriteHistoryId(oldId, newId) {
+    const rewriteStack = (stack) => {
+      for (const item of stack) {
+        if (item.obj && item.obj.id === oldId) item.obj.id = newId;
+        if (item.before && item.before.id === oldId) item.before.id = newId;
+        if (item.after && item.after.id === oldId) item.after.id = newId;
+      }
+    };
+    rewriteStack(this.undoStack);
+    rewriteStack(this.redoStack);
+  }
+
+  undo() {
+    if (!this.sync.canEdit() || this.undoStack.length === 0) return;
+    const entry = this.undoStack.pop();
+
+    if (entry.kind === 'create') {
+      const id = entry.obj.id;
+      if (this.selectedId === id) this.selectObject(null);
+      const node = this.nodesById.get(id);
+      if (node) {
+        node.destroy();
+        this.nodesById.delete(id);
+        this.stage.batchDraw();
+      }
+      this.sync.commitLocalPatch({deletes: [id]});
+      this.redoStack.push(entry);
+    } else if (entry.kind === 'delete') {
+      // Tombstone rule: never resurrect a deleted ID; restore with a fresh ID!
+      const oldId = entry.obj.id;
+      const freshId = createId(entry.obj.type.slice(0, 3));
+      const restored = {
+        ...deepClone(entry.obj),
+        id: freshId,
+        version: 1,
+      };
+      entry.obj.id = freshId;
+      this.rewriteHistoryId(oldId, freshId);
+      this.createLocalObject(restored, false);
+      this.redoStack.push(entry);
+    } else if (entry.kind === 'update') {
+      const cur = this.sync.state.objects[entry.before.id];
+      if (cur && !this.sync.state.tombstones[cur.id]) {
+        const reverted = {
+          ...deepClone(entry.before),
+          version: (cur.version || 1) + 1,
+        };
+        this.sync.commitLocalPatch({upserts: [reverted]});
+        this.upsertNode(reverted, true);
+        this.updateNodeInteractivity();
+        if (this.selectedId === reverted.id) this.selectObject(reverted.id);
+      }
+      this.redoStack.push(entry);
+    }
+
+    this.notifyHistory();
+  }
+
+  redo() {
+    if (!this.sync.canEdit() || this.redoStack.length === 0) return;
+    const entry = this.redoStack.pop();
+
+    if (entry.kind === 'create') {
+      // Tombstone rule: re-creating a previously undone object uses a fresh ID
+      const oldId = entry.obj.id;
+      const freshId = createId(entry.obj.type.slice(0, 3));
+      const recreated = {
+        ...deepClone(entry.obj),
+        id: freshId,
+        version: 1,
+      };
+      entry.obj.id = freshId;
+      this.rewriteHistoryId(oldId, freshId);
+      this.createLocalObject(recreated, false);
+      this.undoStack.push(entry);
+    } else if (entry.kind === 'delete') {
+      const id = entry.obj.id;
+      if (this.selectedId === id) this.selectObject(null);
+      const node = this.nodesById.get(id);
+      if (node) {
+        node.destroy();
+        this.nodesById.delete(id);
+        this.stage.batchDraw();
+      }
+      this.sync.commitLocalPatch({deletes: [id]});
+      this.undoStack.push(entry);
+    } else if (entry.kind === 'update') {
+      const cur = this.sync.state.objects[entry.after.id];
+      if (cur && !this.sync.state.tombstones[cur.id]) {
+        const reapplied = {
+          ...deepClone(entry.after),
+          version: (cur.version || 1) + 1,
+        };
+        this.sync.commitLocalPatch({upserts: [reapplied]});
+        this.upsertNode(reapplied, true);
+        this.updateNodeInteractivity();
+        if (this.selectedId === reapplied.id) this.selectObject(reapplied.id);
+      }
+      this.undoStack.push(entry);
+    }
+
+    this.notifyHistory();
+  }
+
+  clearHistory() {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.notifyHistory();
+  }
+
+  destroy() {
+    this.animLoop?.stop();
+    this.resizeObserver?.disconnect();
+    this.stage?.destroy();
+  }
+}
