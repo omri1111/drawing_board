@@ -191,11 +191,40 @@ function init() {
     }
   }
 
-  // On mobile viewports, start with gallery collapsed so canvas is front-and-center
+  // On mobile / compact viewports, start with gallery collapsed so chrome fits
   const isMobileViewport = () => window.innerWidth <= 960;
-  if (isMobileViewport()) {
+  const isCompactViewport = () => window.innerWidth <= 1280;
+  if (isMobileViewport() || isCompactViewport()) {
     galleryPanel.classList.add('is-collapsed');
     btnToggleGallery.setAttribute('aria-expanded', 'false');
+  }
+
+  const GALLERY_WIDTH_KEY = 'drawlearn.galleryWidth';
+  const galleryMinWidth = 200;
+  const galleryMaxWidth = () =>
+    Math.max(galleryMinWidth, Math.min(480, Math.floor(window.innerWidth * 0.42)));
+
+  function applyGalleryWidth(px) {
+    const width = Math.max(galleryMinWidth, Math.min(galleryMaxWidth(), Math.round(px)));
+    galleryPanel.style.width = `${width}px`;
+    galleryPanel.style.minWidth = `${galleryMinWidth}px`;
+    galleryPanel.style.maxWidth = `${galleryMaxWidth()}px`;
+    document.documentElement.style.setProperty('--gallery-width', `${width}px`);
+    try {
+      localStorage.setItem(GALLERY_WIDTH_KEY, String(width));
+    } catch {
+      /* ignore */
+    }
+    return width;
+  }
+
+  try {
+    const savedWidth = Number(localStorage.getItem(GALLERY_WIDTH_KEY));
+    if (Number.isFinite(savedWidth) && savedWidth >= galleryMinWidth) {
+      applyGalleryWidth(savedWidth);
+    }
+  } catch {
+    /* ignore */
   }
 
   let board = null;
@@ -833,26 +862,79 @@ function init() {
 
   drawerBackdrop.addEventListener('click', closeMobileDrawers);
 
-  // Desktop resizable right gallery handle
-  let isResizingGallery = false;
-  galleryResizeHandle.addEventListener('mousedown', (e) => {
-    e.preventDefault();
-    isResizingGallery = true;
-    galleryResizeHandle.classList.add('is-dragging');
-    document.body.style.cursor = 'col-resize';
-  });
+  // Desktop resizable right gallery handle (drag left edge)
+  let galleryResizePointerId = null;
+  let galleryResizeRaf = 0;
+  let galleryResizeNextX = 0;
 
-  window.addEventListener('mousemove', (e) => {
-    if (!isResizingGallery) return;
-    const width = Math.max(240, Math.min(520, window.innerWidth - e.clientX));
-    galleryPanel.style.width = `${width}px`;
-  });
+  function flushGalleryResize() {
+    galleryResizeRaf = 0;
+    if (galleryResizePointerId == null) return;
+    const panelRight = galleryPanel.getBoundingClientRect().right;
+    applyGalleryWidth(panelRight - galleryResizeNextX);
+  }
 
-  window.addEventListener('mouseup', () => {
-    if (!isResizingGallery) return;
-    isResizingGallery = false;
+  function onGalleryResizeMove(e) {
+    if (galleryResizePointerId == null || e.pointerId !== galleryResizePointerId) return;
+    galleryResizeNextX = e.clientX;
+    if (!galleryResizeRaf) {
+      galleryResizeRaf = requestAnimationFrame(flushGalleryResize);
+    }
+  }
+
+  function stopGalleryResize(e) {
+    if (galleryResizePointerId == null) return;
+    if (e && e.pointerId !== galleryResizePointerId) return;
+    const pointerId = galleryResizePointerId;
+    // Apply the latest drag position before tearing down listeners
+    if (galleryResizeRaf) {
+      cancelAnimationFrame(galleryResizeRaf);
+      galleryResizeRaf = 0;
+    }
+    const panelRight = galleryPanel.getBoundingClientRect().right;
+    applyGalleryWidth(panelRight - galleryResizeNextX);
+    galleryResizePointerId = null;
     galleryResizeHandle.classList.remove('is-dragging');
+    document.body.classList.remove('is-resizing-gallery');
     document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+    document.removeEventListener('pointermove', onGalleryResizeMove, true);
+    document.removeEventListener('pointerup', stopGalleryResize, true);
+    document.removeEventListener('pointercancel', stopGalleryResize, true);
+    try {
+      galleryResizeHandle.releasePointerCapture?.(pointerId);
+    } catch {
+      /* already released */
+    }
+  }
+
+  galleryResizeHandle.addEventListener('pointerdown', (e) => {
+    if (isMobileViewport()) return;
+    if (e.button != null && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    galleryResizePointerId = e.pointerId;
+    galleryResizeNextX = e.clientX;
+    galleryResizeHandle.classList.add('is-dragging');
+    document.body.classList.add('is-resizing-gallery');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    try {
+      galleryResizeHandle.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    document.addEventListener('pointermove', onGalleryResizeMove, true);
+    document.addEventListener('pointerup', stopGalleryResize, true);
+    document.addEventListener('pointercancel', stopGalleryResize, true);
+  });
+
+  window.addEventListener('resize', () => {
+    if (galleryPanel.classList.contains('is-collapsed')) return;
+    const current = Number.parseFloat(
+      galleryPanel.style.width || getComputedStyle(galleryPanel).width,
+    );
+    if (Number.isFinite(current)) applyGalleryWidth(current);
   });
 
   // ============================================
