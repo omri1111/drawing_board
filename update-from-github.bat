@@ -3,19 +3,11 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 echo ============================================
-echo  Draw ^& Learn - update server from GitHub
+echo  Draw ^& Learn - server pulls from GitHub
 echo ============================================
 echo.
-echo 1^) git pull latest main on this PC
-echo 2^) upload code to server 217.114.43.234
-echo 3^) restart drawing-board service
+echo The VPS will git pull origin/main itself and restart.
 echo.
-
-where git >nul 2>&1
-if errorlevel 1 (
-  echo ERROR: git is not installed or not on PATH.
-  exit /b 1
-)
 
 where python >nul 2>&1
 if errorlevel 1 (
@@ -25,24 +17,21 @@ if errorlevel 1 (
 
 if not exist "deploy\secrets.env" (
   echo ERROR: deploy\secrets.env is missing.
-  echo Copy deploy\secrets.env.example to deploy\secrets.env and set DE_PASS.
+  echo Copy deploy\secrets.env.example to deploy\secrets.env
+  echo and set DE_PASS + GITHUB_TOKEN.
   exit /b 1
 )
 
-echo [1/3] Pulling latest main from GitHub...
-git fetch origin
+findstr /B /C:"GITHUB_TOKEN=ghp_" "deploy\secrets.env" >nul 2>&1
 if errorlevel 1 (
-  echo ERROR: git fetch failed. Sign in to GitHub / check network.
-  exit /b 1
-)
-git pull --ff-only origin main
-if errorlevel 1 (
-  echo ERROR: git pull failed. Commit or stash local changes, then retry.
-  exit /b 1
+  findstr /B /C:"GITHUB_TOKEN=github_pat_" "deploy\secrets.env" >nul 2>&1
+  if errorlevel 1 (
+    echo ERROR: GITHUB_TOKEN is missing in deploy\secrets.env
+    exit /b 1
+  )
 )
 
-echo.
-echo [2/3] Ensuring Python dependency paramiko...
+echo [1/2] Ensuring Python dependency paramiko...
 python -c "import paramiko" 2>nul
 if errorlevel 1 (
   python -m pip install --user paramiko
@@ -53,10 +42,11 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/3] Uploading to server and restarting...
-python deploy\sync_to_server.py
+echo [2/2] Connecting to server - git pull + restart...
+python deploy\server_pull_github.py
 if errorlevel 1 (
-  echo ERROR: deploy failed.
+  echo.
+  echo ERROR: server update failed.
   exit /b 1
 )
 
