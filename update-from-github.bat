@@ -3,15 +3,12 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 echo ============================================
-echo  Draw ^& Learn - update from GitHub + deploy
+echo  Draw ^& Learn - server update from GitHub
 echo ============================================
 echo.
-
-where git >nul 2>&1
-if errorlevel 1 (
-  echo ERROR: git is not installed or not on PATH.
-  exit /b 1
-)
+echo This tells your VPS to git pull from GitHub
+echo and restart the live site. No local upload.
+echo.
 
 where python >nul 2>&1
 if errorlevel 1 (
@@ -22,25 +19,11 @@ if errorlevel 1 (
 if not exist "deploy\secrets.env" (
   echo ERROR: deploy\secrets.env is missing.
   echo Copy deploy\secrets.env.example to deploy\secrets.env and set DE_PASS.
+  echo For a private GitHub repo, also set GITHUB_TOKEN.
   exit /b 1
 )
 
-echo [1/3] Fetching and pulling latest main from GitHub...
-git fetch origin
-if errorlevel 1 (
-  echo ERROR: git fetch failed.
-  exit /b 1
-)
-
-git pull --ff-only origin main
-if errorlevel 1 (
-  echo.
-  echo ERROR: git pull failed. Commit or stash local changes, then retry.
-  exit /b 1
-)
-
-echo.
-echo [2/3] Ensuring Python dependency paramiko...
+echo [1/2] Ensuring Python dependency paramiko...
 python -c "import paramiko" 2>nul
 if errorlevel 1 (
   python -m pip install --user paramiko
@@ -51,13 +34,15 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/3] Uploading to server and restarting service...
-python deploy\sync_from_github.py
+echo [2/2] Connecting to server - git pull + restart...
+python deploy\server_pull_github.py
 if errorlevel 1 (
-  echo ERROR: deploy failed.
+  echo.
+  echo ERROR: server update failed.
+  echo If SSH timed out, connect VPN first, then run this bat again.
   exit /b 1
 )
 
 echo.
-echo Done.
+echo Done. Server is on the latest GitHub main.
 endlocal
