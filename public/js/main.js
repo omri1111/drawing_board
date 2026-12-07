@@ -10,25 +10,57 @@ import {
   preloadRealisticTiles,
   onRealisticTilesReady,
 } from './tiles.js';
+import {getDrawAnimLabel} from './draw-animations.js';
+import {StyleStudioPreviewLoop} from './style-preview.js';
+import {
+  ANIMATED_STAMPS,
+  getAnimatedStampMeta,
+  StampLibraryPreviewLoop,
+} from './animated-stamps.js';
 
-const PALETTE = [
-  {name: 'Ink Slate', hex: '#1e293b'},
-  {name: 'Crimson', hex: '#ef4444'},
-  {name: 'Tangerine', hex: '#f97316'},
-  {name: 'Sunshine', hex: '#eab308'},
-  {name: 'Grass Green', hex: '#22c55e'},
-  {name: 'Teal', hex: '#14b8a6'},
-  {name: 'Sky Blue', hex: '#0ea5e9'},
-  {name: 'Cobalt', hex: '#2563eb'},
-  {name: 'Violet', hex: '#7c3aed'},
-  {name: 'Berry Pink', hex: '#ec4899'},
-  {name: 'Warm Brown', hex: '#92400e'},
-  {name: 'White', hex: '#ffffff'},
+const DRAW_ANIM_COLOR2_PRESETS = [
+  {name: 'Ярко-розовый', hex: '#ff0099'},
+  {name: 'Ярко-жёлтый', hex: '#ffd600'},
+  {name: 'Ярко-голубой', hex: '#00bcd4'},
+  {name: 'Ярко-зелёный', hex: '#00b33c'},
+  {name: 'Ярко-фиолетовый', hex: '#7b00ff'},
+  {name: 'Ярко-оранжевый', hex: '#ff6a00'},
 ];
 
-const BRUSH_SIZES = [3, 6, 12, 22];
-const ERASER_SIZES = [12, 26, 46, 72];
-const TEXT_SIZES = [24, 36, 52, 72];
+const PALETTE = [
+  {name: 'Чёрный', hex: '#000000'},
+  {name: 'Красный', hex: '#ff0000'},
+  {name: 'Оранжевый', hex: '#ff6a00'},
+  {name: 'Жёлтый', hex: '#ffd600'},
+  {name: 'Зелёный', hex: '#00b33c'},
+  {name: 'Голубой', hex: '#00bcd4'},
+  {name: 'Синий', hex: '#0055ff'},
+  {name: 'Фиолетовый', hex: '#7b00ff'},
+  {name: 'Розовый', hex: '#ff0099'},
+  {name: 'Коричневый', hex: '#7a3b10'},
+  {name: 'Серый', hex: '#737373'},
+  {name: 'Белый', hex: '#ffffff'},
+];
+
+const SIZE_CONFIG = {
+  brush: {min: 2, max: 64, step: 1, label: 'Размер кисти'},
+  eraser: {min: 8, max: 80, step: 2, label: 'Размер ластика'},
+  text: {min: 16, max: 84, step: 2, label: 'Размер текста'},
+  stamp: {min: 20, max: 220, step: 4, label: 'Размер фигуры'},
+};
+
+const LINE_STYLE_LABELS = {
+  normal: 'Обычная ровная линия',
+  glow: 'Неоновая светящаяся линия',
+  plastic: 'Глянцевая 3D-линия',
+};
+
+const SHAPE_FILL_LABELS = {
+  none: 'Только контур',
+  tint: 'Полупрозрачная заливка',
+  solid: 'Сплошная заливка',
+  tile: 'Заливка узором',
+};
 
 function parseSessionParams() {
   const params = new URLSearchParams(window.location.search);
@@ -92,6 +124,35 @@ function buildStudentUrl(student, token = '') {
   return url.toString();
 }
 
+function formatSaveTimestamp(ts) {
+  try {
+    return new Date(ts || Date.now()).toLocaleString('ru-RU', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function formatRuItemsCount(count) {
+  const abs = Math.abs(count) % 100;
+  const last = abs % 10;
+  if (abs >= 11 && abs <= 19) return `${count} элементов`;
+  if (last === 1) return `${count} элемент`;
+  if (last >= 2 && last <= 4) return `${count} элемента`;
+  return `${count} элементов`;
+}
+
+function formatExportFilename(student) {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return `${student}-${stamp}.jpg`;
+}
+
 function init() {
   const session = parseSessionParams();
   const isTeacher = session.role === 'admin';
@@ -104,12 +165,19 @@ function init() {
   const syncStatusEl = document.getElementById('sync-status');
   const syncStatusTextEl = document.getElementById('sync-status-text');
 
+  const btnNewBoardBlack = document.getElementById('btn-new-board-black');
+  const btnNewBoardWhite = document.getElementById('btn-new-board-white');
+  const btnSaveBoard = document.getElementById('btn-save-board');
+  const btnLoadBoard = document.getElementById('btn-load-board');
+  const btnExportJpg = document.getElementById('btn-export-jpg');
+
   const btnUndo = document.getElementById('btn-undo');
   const btnRedo = document.getElementById('btn-redo');
   const btnZoomOut = document.getElementById('btn-zoom-out');
   const btnZoomReset = document.getElementById('btn-zoom-reset');
   const btnZoomIn = document.getElementById('btn-zoom-in');
   const btnZoomFit = document.getElementById('btn-zoom-fit');
+  const btnOpenGalleryTool = document.getElementById('btn-open-gallery-tool');
   const btnAnimPlay = document.getElementById('btn-anim-play');
   const btnAnimLabel = document.getElementById('btn-anim-label');
   const iconAnimPlay = document.getElementById('icon-anim-play');
@@ -117,7 +185,6 @@ function init() {
   const btnPauseLabel = document.getElementById('btn-pause-label');
   const iconPause = document.getElementById('icon-pause');
   const btnShare = document.getElementById('btn-share');
-  const btnClear = document.getElementById('btn-clear');
   const btnToggleGallery = document.getElementById('btn-toggle-gallery');
   const btnCloseGallery = document.getElementById('btn-close-gallery');
   const btnMobileTools = document.getElementById('btn-mobile-tools');
@@ -130,6 +197,55 @@ function init() {
   const galleryResizeHandle = document.getElementById('gallery-resize-handle');
   const drawerBackdrop = document.getElementById('drawer-backdrop');
 
+  // Right-panel dual views: Picture Stickers vs Animated Shapes Library
+  const stickerGalleryView = document.getElementById('sticker-gallery-view');
+  const stampLibraryView = document.getElementById('stamp-library-view');
+  const btnSwitchToStickers = document.getElementById('btn-switch-to-stickers');
+  const btnCloseStampLibrary = document.getElementById('btn-close-stamp-library');
+  const stampSizeSliderEl = document.getElementById('stamp-size-slider');
+  const stampSizeReadoutEl = document.getElementById('stamp-size-readout');
+  const stampGapGroupEl = document.getElementById('stamp-gap-group');
+  const stampLibraryGridEl = document.getElementById('stamp-library-grid');
+
+  const drawControlsSectionEl = document.getElementById('draw-controls-section');
+  const colorSectionEl = document.getElementById('color-section');
+  const btnColorPicker = document.getElementById('btn-color-picker');
+  const colorSwatchesEl = document.getElementById('color-swatches');
+
+  // Board-Area Style Studio Window references
+  const styleStudioBackdrop = document.getElementById('style-studio-backdrop');
+  const btnCloseStyleStudio = document.getElementById('btn-close-style-studio');
+  const studioHeroCanvas = document.getElementById('studio-hero-canvas');
+  const studioCustomColorInput = document.getElementById('input-studio-custom-color');
+  const studioColorArea = document.getElementById('studio-color-area');
+  const studioLineStyleArea = document.getElementById('studio-line-style-area');
+  const studioAnimArea = document.getElementById('studio-anim-area');
+  const studioAnimExtras = document.getElementById('studio-anim-extras');
+  const studioShapeFillArea = document.getElementById('studio-shape-fill-area');
+
+  const brushPreviewBoxEl = document.getElementById('brush-preview-box');
+  const sidebarPreviewCanvas = document.getElementById('sidebar-preview-canvas');
+
+  const sizeSectionEl = document.getElementById('size-section');
+  const sizeSliderEl = document.getElementById('size-slider');
+  const sizeCircleBadgeEl = document.getElementById('size-circle-badge');
+  const sizeCircleDotEl = document.getElementById('size-circle-dot');
+  const sizeReadoutEl = document.getElementById('size-readout');
+
+  const brushSizeFloatEl = document.getElementById('brush-size-float');
+  const brushSizeFloatCircleEl = document.getElementById('brush-size-float-circle');
+  const brushSizeFloatTextEl = document.getElementById('brush-size-float-text');
+  const brushSizeFloatReadoutEl = document.getElementById('brush-size-float-readout');
+
+  const lineStyleGroupEl = document.getElementById('line-style-group');
+  const drawAnimGridEl = document.getElementById('draw-anim-grid');
+  const drawAnimColor2RowEl = document.getElementById('draw-anim-color2-row');
+  const drawAnimColor2SwatchesEl = document.getElementById('draw-anim-color2-swatches');
+  const inputDrawAnimColor2 = document.getElementById('input-draw-anim-color2');
+  const drawAnimSpeedRowEl = document.getElementById('draw-anim-speed-row');
+  const drawAnimSpeedGroupEl = document.getElementById('draw-anim-speed-group');
+  const shapeFillGroupEl = document.getElementById('shape-fill-group');
+
   const fillTileSectionEl = document.getElementById('fill-tile-section');
   const fillTileLabelEl = document.getElementById('fill-tile-label');
   const fillActiveReadoutEl = document.getElementById('fill-active-readout');
@@ -138,20 +254,6 @@ function init() {
   const tileStyleGroupEl = document.getElementById('tile-style-group');
   const tileSwatchesEl = document.getElementById('tile-swatches');
   const tileScaleGroupEl = document.getElementById('tile-scale-group');
-
-  const colorSwatchesEl = document.getElementById('color-swatches');
-  const colorSectionLabelEl = document.getElementById('color-section-label');
-  const customColorInput = document.getElementById('input-custom-color');
-  const sizeSectionEl = document.getElementById('size-section');
-  const sizeLabelEl = document.getElementById('size-label');
-  const sizeReadoutEl = document.getElementById('size-readout');
-  const brushPreviewBoxEl = document.getElementById('brush-preview-box');
-  const brushPreviewStrokeEl = document.getElementById('brush-preview-stroke');
-  const sizePresetsEl = document.getElementById('size-presets');
-  const styleSectionEl = document.getElementById('style-section');
-  const lineStyleGroupEl = document.getElementById('line-style-group');
-  const shapeFillSectionEl = document.getElementById('shape-fill-section');
-  const shapeFillGroupEl = document.getElementById('shape-fill-group');
 
   const selectionBar = document.getElementById('selection-bar');
   const selectionAnimWrap = document.getElementById('selection-anim-wrap');
@@ -178,14 +280,26 @@ function init() {
   const modalClear = document.getElementById('modal-clear');
   const btnConfirmClear = document.getElementById('btn-confirm-clear');
 
+  const modalSave = document.getElementById('modal-save');
+  const savePreviewImg = document.getElementById('save-preview-img');
+  const saveStudentNameEl = document.getElementById('save-student-name');
+  const formSaveBoard = document.getElementById('form-save-board');
+  const inputSaveName = document.getElementById('input-save-name');
+  const btnConfirmSave = document.getElementById('btn-confirm-save');
+
+  const modalLoad = document.getElementById('modal-load');
+  const loadStudentNameEl = document.getElementById('load-student-name');
+  const loadStudentDescNameEl = document.getElementById('load-student-desc-name');
+  const savesListEl = document.getElementById('saves-list');
+
   // Set header labels & role visibility
   sessionNameEl.textContent = session.student;
-  roleLabelEl.textContent = isTeacher ? 'Teacher' : 'Student';
-  document.title = `Draw & Learn — ${session.student} (${isTeacher ? 'Teacher' : 'Student'})`;
+  roleLabelEl.textContent = isTeacher ? 'Учитель' : 'Ученик';
+  document.title = `${session.student} (${isTeacher ? 'Учитель' : 'Ученик'})`;
 
   if (!isTeacher) {
     sessionSwitchBtn.disabled = true;
-    sessionSwitchBtn.title = 'Student session';
+    sessionSwitchBtn.title = 'Сессия ученика';
     for (const el of document.querySelectorAll('.teacher-only')) {
       el.classList.add('is-hidden');
     }
@@ -228,6 +342,104 @@ function init() {
   }
 
   let board = null;
+  let pendingSaveThumbnail = '';
+  let studioOpen = false;
+  let studioLoop = null;
+  let focusPulseTimer = null;
+  let rightPanelMode = 'stickers'; // 'stickers' | 'stamps'
+  let stampLibraryLoop = null;
+
+  const studioTriggers = [brushPreviewBoxEl, btnColorPicker].filter(Boolean);
+
+  function syncStudioSectionsForTool() {
+    if (!board) return;
+    const tool = board.tool;
+    const showLineStyle =
+      tool === 'pen' || tool === 'line' || tool === 'rect' || tool === 'ellipse';
+    const showDrawAnim =
+      tool === 'pen' ||
+      tool === 'line' ||
+      tool === 'rect' ||
+      tool === 'ellipse' ||
+      tool === 'text';
+    const showShapeFill = tool === 'rect' || tool === 'ellipse';
+
+    studioLineStyleArea?.classList.toggle('is-hidden', !showLineStyle);
+    studioAnimArea?.classList.toggle('is-hidden', !showDrawAnim);
+    studioShapeFillArea?.classList.toggle('is-hidden', !showShapeFill);
+  }
+
+  function closeStyleStudio() {
+    if (!studioOpen) return;
+    studioOpen = false;
+    styleStudioBackdrop?.classList.add('is-hidden');
+    styleStudioBackdrop?.setAttribute('aria-hidden', 'true');
+    studioLoop?.stop();
+    for (const trigger of studioTriggers) {
+      trigger.classList.remove('is-open');
+      if (trigger.hasAttribute('aria-expanded')) {
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+    }
+  }
+
+  function openStyleStudio(triggerEl = null, focusAreaEl = null) {
+    if (!styleStudioBackdrop) return;
+    if (isMobileViewport()) {
+      closeMobileDrawers();
+    }
+    syncStudioSectionsForTool();
+    studioOpen = true;
+    styleStudioBackdrop.classList.remove('is-hidden');
+    styleStudioBackdrop.setAttribute('aria-hidden', 'false');
+
+    for (const trigger of studioTriggers) {
+      const isTrigger = trigger === triggerEl;
+      trigger.classList.toggle('is-open', isTrigger);
+      if (trigger.hasAttribute('aria-expanded')) {
+        trigger.setAttribute('aria-expanded', String(isTrigger));
+      }
+    }
+
+    studioLoop?.start();
+
+    if (focusAreaEl && !focusAreaEl.classList.contains('is-hidden')) {
+      focusAreaEl.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      clearTimeout(focusPulseTimer);
+      for (const sec of [
+        studioColorArea,
+        studioLineStyleArea,
+        studioAnimArea,
+        studioShapeFillArea,
+      ]) {
+        sec?.classList.remove('is-focus-pulse');
+      }
+      focusAreaEl.classList.add('is-focus-pulse');
+      focusPulseTimer = setTimeout(() => {
+        focusAreaEl.classList.remove('is-focus-pulse');
+      }, 650);
+    }
+  }
+
+  function toggleStyleStudio(triggerEl, focusAreaEl) {
+    if (studioOpen && triggerEl?.classList.contains('is-open')) {
+      closeStyleStudio();
+      return;
+    }
+    openStyleStudio(triggerEl, focusAreaEl);
+  }
+
+  btnCloseStyleStudio?.addEventListener('click', () => closeStyleStudio());
+
+  styleStudioBackdrop?.addEventListener('pointerdown', (e) => {
+    if (e.target === styleStudioBackdrop) {
+      closeStyleStudio();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    studioLoop?.refreshNow();
+  });
 
   // Sync engine
   const sync = new BoardSync({
@@ -240,7 +452,7 @@ function init() {
         syncStatusTextEl.textContent = label;
       },
       onPeers(count) {
-        peerCountEl.textContent = `${count} online`;
+        peerCountEl.textContent = `${count} в сети`;
       },
       onInit(state) {
         board.renderFullState(state);
@@ -259,10 +471,10 @@ function init() {
         renderStudentLinks(links);
       },
       onError(code, message) {
-        showToast(message || 'Sync notice');
+        showToast(message || 'Уведомление синхронизации');
         if (code === 'LINK_REVOKED') {
           pausedBanner.querySelector('span').textContent =
-            'This student link has been revoked by the teacher.';
+            'Эта ссылка для ученика была отозвана учителем.';
           pausedBanner.classList.remove('is-hidden');
         }
       },
@@ -314,7 +526,7 @@ function init() {
     stageContainerEl: document.getElementById('stage-container'),
     canInteract: () => {
       if (!sync.canEdit()) {
-        showToast('Drawing is paused by your teacher');
+        showToast('Рисование приостановлено учителем');
         return false;
       }
       return true;
@@ -340,7 +552,7 @@ function init() {
     if (isTeacher) {
       btnPauseToggle.setAttribute('aria-pressed', String(isPaused));
       btnPauseToggle.classList.toggle('action-btn-paused', isPaused);
-      btnPauseLabel.textContent = isPaused ? 'Resume Kids' : 'Pause Kids';
+      btnPauseLabel.textContent = isPaused ? 'Разрешить детям' : 'Пауза детей';
       iconPause.innerHTML = isPaused
         ? '<polygon points="6 4 20 12 6 20 6 4" />'
         : '<rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" />';
@@ -353,6 +565,8 @@ function init() {
         const isPanTool = btn.dataset.tool === 'pan';
         btn.disabled = isPaused && !isPanTool;
       }
+      if (btnSaveBoard) btnSaveBoard.disabled = isPaused;
+      if (btnLoadBoard) btnLoadBoard.disabled = isPaused;
       if (isPaused && board.tool !== 'pan') {
         setActiveTool('pan');
       }
@@ -369,7 +583,7 @@ function init() {
     sync.updateSettings({drawingEnabled: nextEnabled});
     updatePauseUi(nextEnabled);
     showToast(
-      nextEnabled ? 'Student drawing resumed' : 'Student drawing paused',
+      nextEnabled ? 'Рисование ученика возобновлено' : 'Рисование ученика приостановлено',
     );
   });
 
@@ -377,7 +591,7 @@ function init() {
     if (!isTeacher) return;
     sync.updateSettings({drawingEnabled: true});
     updatePauseUi(true);
-    showToast('Student drawing resumed');
+    showToast('Рисование ученика возобновлено');
   });
 
   // ============================================
@@ -387,10 +601,10 @@ function init() {
     if (!btnAnimPlay) return;
     btnAnimPlay.classList.toggle('is-playing', playing);
     btnAnimPlay.setAttribute('aria-pressed', String(playing));
-    btnAnimLabel.textContent = playing ? 'Pause' : 'Play';
+    btnAnimLabel.textContent = playing ? 'Пауза' : 'Играть';
     btnAnimPlay.title = playing
-      ? 'Pause all sticker animations'
-      : 'Play all sticker animations';
+      ? 'Поставить анимации на паузу'
+      : 'Запустить все анимации';
     iconAnimPlay.innerHTML = playing
       ? '<rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" />'
       : '<polygon points="6 4 20 12 6 20 6 4" />';
@@ -398,65 +612,213 @@ function init() {
 
   btnAnimPlay?.addEventListener('click', () => {
     if (!sync.canEdit()) {
-      showToast('Drawing is paused by your teacher');
+      showToast('Рисование приостановлено учителем');
       return;
     }
     const nextPlaying = !sync.state.settings.animationsPlaying;
     sync.setAnimationsPlaying(nextPlaying);
     board.setAnimationsPlaying(nextPlaying);
     updateAnimPlayUi(nextPlaying);
-    showToast(nextPlaying ? 'Animations playing' : 'All animations paused');
+    showToast(nextPlaying ? 'Анимации запущены' : 'Все анимации на паузе');
   });
 
   updateAnimPlayUi(true);
 
   // ============================================
-  // Tools, Palette, Sizes & Line Styles
+  // Tools, Style Studio Live Preview Loop & Brush Size Slider
   // ============================================
+  const lineStyleCanvases = new Map();
+  for (const canvas of document.querySelectorAll('[data-line-style-canvas]')) {
+    lineStyleCanvases.set(canvas.dataset.lineStyleCanvas, canvas);
+  }
+  const animCanvases = new Map();
+  for (const canvas of document.querySelectorAll('[data-anim-canvas]')) {
+    animCanvases.set(canvas.dataset.animCanvas, canvas);
+  }
+  const shapeFillCanvases = new Map();
+  for (const canvas of document.querySelectorAll('[data-shape-fill-canvas]')) {
+    shapeFillCanvases.set(canvas.dataset.shapeFillCanvas, canvas);
+  }
+
+  studioLoop = new StyleStudioPreviewLoop(
+    () => {
+      const isFill = board.tool === 'fill';
+      return {
+        tool: board.tool,
+        color: board.color,
+        color2: board.drawAnimColor2,
+        lineStyle: isFill ? 'normal' : board.lineStyle,
+        drawAnim: isFill ? 'none' : board.drawAnim,
+        speed: board.drawAnimSpeed,
+        brushSize: board.brushSize,
+        eraserSize: board.eraserSize,
+        textSize: board.textSize,
+        stampId: board.stampId,
+        stampSize: board.stampSize,
+      };
+    },
+    {
+      sidebarCanvas: sidebarPreviewCanvas,
+      heroCanvas: studioHeroCanvas,
+      lineStyleCanvases,
+      animCanvases,
+      shapeFillCanvases,
+    },
+  );
+
+  function getColorDisplayName(hex) {
+    const match = PALETTE.find(
+      (c) => c.hex.toLowerCase() === String(hex || '').toLowerCase(),
+    );
+    return match ? match.name : String(hex || '').toUpperCase();
+  }
+
+  function updatePaletteTriggerTooltip() {
+    if (!btnColorPicker) return;
+    const colorName = getColorDisplayName(board.color);
+    if (board.tool === 'stamp') {
+      const stampMeta = getAnimatedStampMeta(board.stampId);
+      const summary = `${stampMeta.label} · Цвет: ${colorName}`;
+      btnColorPicker.title = summary;
+      btnColorPicker.setAttribute('aria-label', summary);
+      return;
+    }
+    const styleName = LINE_STYLE_LABELS[board.lineStyle] || 'Обычная';
+    const animName = getDrawAnimLabel(board.drawAnim || 'none');
+    const summary = `Цвет: ${colorName} · ${styleName} · ${animName}`;
+    btnColorPicker.title = summary;
+    btnColorPicker.setAttribute('aria-label', summary);
+  }
+
   function renderPalette() {
     colorSwatchesEl.innerHTML = '';
     for (const c of PALETTE) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `color-swatch${c.hex === board.color ? ' is-active' : ''}`;
+      btn.className = `color-swatch${c.hex.toLowerCase() === board.color.toLowerCase() ? ' is-active' : ''}`;
       btn.style.backgroundColor = c.hex;
       btn.title = c.name;
       btn.setAttribute('aria-label', c.name);
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(c.hex.toLowerCase() === board.color.toLowerCase()));
       btn.dataset.hex = c.hex;
-      btn.addEventListener('click', () => setActiveColor(c.hex));
+      btn.addEventListener('click', () => {
+        setActiveColor(c.hex);
+      });
       colorSwatchesEl.appendChild(btn);
     }
   }
 
   function updateBrushPreview() {
-    if (!brushPreviewBoxEl || !brushPreviewStrokeEl) return;
-    const isText = board.tool === 'text';
-    brushPreviewBoxEl.classList.toggle('is-hidden', isText);
-    if (isText) return;
+    if (!brushPreviewBoxEl) return;
 
-    if (board.tool === 'eraser') {
-      const h = Math.max(6, Math.min(24, Math.round(board.eraserSize * 0.34)));
-      brushPreviewStrokeEl.style.height = `${h}px`;
-      brushPreviewStrokeEl.style.background = '#e2e8f0';
-      brushPreviewStrokeEl.style.border = '1.5px dashed #64748b';
-      brushPreviewStrokeEl.style.boxShadow = 'none';
+    const isDrawingPreview =
+      board.tool === 'pen' ||
+      board.tool === 'stamp' ||
+      board.tool === 'line' ||
+      board.tool === 'rect' ||
+      board.tool === 'ellipse' ||
+      board.tool === 'eraser' ||
+      board.tool === 'text';
+
+    brushPreviewBoxEl.classList.toggle('is-hidden', !isDrawingPreview);
+    if (!isDrawingPreview) {
+      studioLoop?.refreshNow();
       return;
     }
 
-    const h = Math.max(3, Math.min(22, board.brushSize));
-    brushPreviewStrokeEl.style.height = `${h}px`;
-    brushPreviewStrokeEl.style.background = board.color;
-    brushPreviewStrokeEl.style.border =
-      board.color.toLowerCase() === '#ffffff' ? '1px solid #cbd5e1' : 'none';
+    studioLoop?.refreshNow();
+  }
 
-    if (board.lineStyle === 'glow') {
-      brushPreviewStrokeEl.style.boxShadow = `0 0 ${Math.max(8, h * 1.4)}px ${board.color}`;
-    } else if (board.lineStyle === 'plastic') {
-      brushPreviewStrokeEl.style.boxShadow =
-        'inset 0 2px 3px rgba(255,255,255,0.68), 0 3px 5px rgba(15,23,42,0.28)';
-    } else {
-      brushPreviewStrokeEl.style.boxShadow = 'none';
+  function updateLineStyleUi() {
+    const activeStyle = board.lineStyle || 'normal';
+    if (lineStyleGroupEl) {
+      for (const el of lineStyleGroupEl.querySelectorAll('[data-line-style]')) {
+        const active = el.dataset.lineStyle === activeStyle;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-checked', String(active));
+      }
     }
+    updatePaletteTriggerTooltip();
+    studioLoop?.refreshNow();
+  }
+
+  function updateShapeFillUi() {
+    const activeFill = board.shapeFillMode || 'none';
+    if (shapeFillGroupEl) {
+      for (const el of shapeFillGroupEl.querySelectorAll('[data-shape-fill]')) {
+        const active = el.dataset.shapeFill === activeFill;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-checked', String(active));
+      }
+    }
+    studioLoop?.refreshNow();
+  }
+
+  function renderDrawAnimColor2Swatches() {
+    if (!drawAnimColor2SwatchesEl) return;
+    drawAnimColor2SwatchesEl.innerHTML = '';
+    for (const c of DRAW_ANIM_COLOR2_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `draw-anim-color2-dot${
+        c.hex.toLowerCase() === board.drawAnimColor2.toLowerCase() ? ' is-active' : ''
+      }`;
+      btn.style.backgroundColor = c.hex;
+      btn.title = `Второй цвет: ${c.name}`;
+      btn.setAttribute('aria-label', `Второй цвет: ${c.name}`);
+      btn.dataset.hex = c.hex;
+      btn.addEventListener('click', () => setDrawAnimColor2(c.hex));
+      drawAnimColor2SwatchesEl.appendChild(btn);
+    }
+  }
+
+  function setDrawAnimColor2(hex) {
+    board.setDrawAnimColor2(hex);
+    if (inputDrawAnimColor2) {
+      inputDrawAnimColor2.value = hex;
+    }
+    if (drawAnimColor2SwatchesEl) {
+      for (const btn of drawAnimColor2SwatchesEl.querySelectorAll('.draw-anim-color2-dot')) {
+        btn.classList.toggle(
+          'is-active',
+          btn.dataset.hex.toLowerCase() === hex.toLowerCase(),
+        );
+      }
+    }
+    updateDrawAnimUi();
+    updateBrushPreview();
+    studioLoop?.refreshNow();
+  }
+
+  function updateDrawAnimUi() {
+    const activeAnim = board.drawAnim || 'none';
+    const isAnimated = activeAnim !== 'none';
+
+    if (drawAnimGridEl) {
+      for (const btn of drawAnimGridEl.querySelectorAll('[data-draw-anim]')) {
+        const active = btn.dataset.drawAnim === activeAnim;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+
+    const showColor2 = activeAnim === 'fade';
+    drawAnimColor2RowEl?.classList.toggle('is-hidden', !showColor2);
+    drawAnimSpeedRowEl?.classList.toggle('is-hidden', !isAnimated);
+    studioAnimExtras?.classList.toggle('is-hidden', !showColor2 && !isAnimated);
+
+    if (drawAnimSpeedGroupEl) {
+      for (const btn of drawAnimSpeedGroupEl.querySelectorAll('[data-draw-anim-speed]')) {
+        btn.classList.toggle(
+          'is-active',
+          btn.dataset.drawAnimSpeed === board.drawAnimSpeed,
+        );
+      }
+    }
+
+    updatePaletteTriggerTooltip();
+    studioLoop?.refreshNow();
   }
 
   function renderTilePalette() {
@@ -470,11 +832,9 @@ function init() {
       btn.type = 'button';
       btn.className = `tile-swatch-btn${tile.id === board.fillTile ? ' is-active' : ''}`;
       btn.dataset.tileId = tile.id;
-      const multiLabel = tile.names
-        ? `${tile.name} (${getTileStyleLabel(styleId)}) · ${tile.names.ru} · ${tile.names.he}`
-        : tile.name;
+      const multiLabel = `${tile.name} (${getTileStyleLabel(styleId)})`;
       btn.title = multiLabel;
-      btn.setAttribute('aria-label', `${tile.name} ${getTileStyleLabel(styleId)} tile fill`);
+      btn.setAttribute('aria-label', `Узор «${tile.name}», стиль ${getTileStyleLabel(styleId)}`);
 
       const preview = document.createElement('span');
       preview.className = `tile-swatch-preview${isPixel ? ' is-pixelated' : ''}${isPhoto ? ' is-photo' : ''}`;
@@ -510,7 +870,7 @@ function init() {
     tilePickerBodyEl?.classList.toggle('is-hidden', !showingTiles);
 
     if (fillTileLabelEl) {
-      fillTileLabelEl.textContent = isFillTool ? 'Fill Bucket' : 'Shape Tile';
+      fillTileLabelEl.textContent = isFillTool ? 'Заливка' : 'Узор фигуры';
     }
 
     if (fillActiveReadoutEl) {
@@ -519,18 +879,8 @@ function init() {
         const styleLbl = getTileStyleLabel(board.fillTileStyle);
         fillActiveReadoutEl.textContent = meta ? `${meta.name} · ${styleLbl}` : styleLbl;
       } else {
-        const match = PALETTE.find(
-          (c) => c.hex.toLowerCase() === board.color.toLowerCase(),
-        );
-        fillActiveReadoutEl.textContent = match ? match.name : 'Solid Color';
+        fillActiveReadoutEl.textContent = getColorDisplayName(board.color);
       }
-    }
-
-    if (colorSectionLabelEl) {
-      colorSectionLabelEl.textContent =
-        isFillTool && board.fillMode === 'tile'
-          ? 'Solid Colors (tap to switch)'
-          : 'Colors';
     }
 
     colorSwatchesEl?.classList.toggle(
@@ -573,22 +923,78 @@ function init() {
 
   function setActiveColor(hex) {
     board.setColor(hex);
-    customColorInput.value = hex;
+    if (studioCustomColorInput) studioCustomColorInput.value = hex;
+    updatePaletteTriggerTooltip();
     for (const btn of colorSwatchesEl.querySelectorAll('.color-swatch')) {
-      btn.classList.toggle(
-        'is-active',
-        btn.dataset.hex.toLowerCase() === hex.toLowerCase(),
-      );
+      const active = btn.dataset.hex.toLowerCase() === hex.toLowerCase();
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', String(active));
     }
     if (board.tool === 'fill') {
       board.setFillMode('color');
       updateFillTileUi();
     }
+    updateLineStyleUi();
+    updateDrawAnimUi();
+    updateShapeFillUi();
+    updateSizeVisuals(board.tool);
     updateBrushPreview();
+    studioLoop?.refreshNow();
+    stampLibraryLoop?.refreshNow();
   }
 
-  customColorInput.addEventListener('input', () => {
-    setActiveColor(customColorInput.value);
+  // Open Board-Area Style Studio Window from the live preview bar or palette button
+  brushPreviewBoxEl?.addEventListener('click', () => {
+    if (board.tool === 'eraser') return;
+    toggleStyleStudio(brushPreviewBoxEl, studioColorArea);
+  });
+
+  btnColorPicker?.addEventListener('click', () => {
+    toggleStyleStudio(btnColorPicker, studioColorArea);
+  });
+
+  studioCustomColorInput?.addEventListener('input', () => {
+    setActiveColor(studioCustomColorInput.value);
+  });
+
+  lineStyleGroupEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-line-style]');
+    if (!btn) return;
+    board.setLineStyle(btn.dataset.lineStyle);
+    updateLineStyleUi();
+    updateShapeFillUi();
+    updateBrushPreview();
+    studioLoop?.refreshNow();
+  });
+
+  drawAnimGridEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-draw-anim]');
+    if (!btn) return;
+    board.setDrawAnim(btn.dataset.drawAnim);
+    updateDrawAnimUi();
+    updateBrushPreview();
+    studioLoop?.refreshNow();
+  });
+
+  inputDrawAnimColor2?.addEventListener('input', () => {
+    setDrawAnimColor2(inputDrawAnimColor2.value);
+  });
+
+  drawAnimSpeedGroupEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-draw-anim-speed]');
+    if (!btn) return;
+    board.setDrawAnimSpeed(btn.dataset.drawAnimSpeed);
+    updateDrawAnimUi();
+    studioLoop?.refreshNow();
+  });
+
+  shapeFillGroupEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-shape-fill]');
+    if (!btn) return;
+    board.setShapeFillMode(btn.dataset.shapeFill);
+    updateShapeFillUi();
+    updateFillTileUi();
+    studioLoop?.refreshNow();
   });
 
   fillModeGroupEl?.addEventListener('click', (e) => {
@@ -616,55 +1022,278 @@ function init() {
     updateFillTileUi();
   });
 
-  function renderSizePresets(tool) {
-    let presets = BRUSH_SIZES;
-    let current = board.brushSize;
-    let label = 'Brush Size';
+  // ============================================
+  // Brush Size Scroll Bar & Live Circle Indicator
+  // ============================================
+  let sizeFloatHideTimer = null;
 
-    if (tool === 'eraser') {
-      presets = ERASER_SIZES;
-      current = board.eraserSize;
-      label = 'Eraser Size';
-    } else if (tool === 'text') {
-      presets = TEXT_SIZES;
-      current = board.textSize;
-      label = 'Text Size';
-    }
-
-    sizeLabelEl.textContent = label;
-    sizeReadoutEl.textContent = `${current}px`;
-    sizePresetsEl.innerHTML = '';
-
-    presets.forEach((px, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `size-btn${px === current ? ' is-active' : ''}`;
-      btn.title = `${px}px`;
-      btn.setAttribute('aria-label', `${label} ${px}px`);
-
-      const dot = document.createElement('span');
-      dot.className = 'size-dot';
-      const visualSize = 6 + idx * 5;
-      dot.style.width = `${visualSize}px`;
-      dot.style.height = `${visualSize}px`;
-      btn.appendChild(dot);
-
-      btn.addEventListener('click', () => {
-        if (tool === 'eraser') {
-          board.setEraserSize(px);
-        } else if (tool === 'text') {
-          board.setTextSize(px);
-        } else {
-          board.setBrushSize(px);
-        }
-        renderSizePresets(tool);
-      });
-      sizePresetsEl.appendChild(btn);
-    });
-    updateBrushPreview();
+  function getSizeMode(tool) {
+    if (tool === 'eraser') return 'eraser';
+    if (tool === 'text') return 'text';
+    if (tool === 'stamp') return 'stamp';
+    return 'brush';
   }
 
+  function getCurrentSizeForTool(tool) {
+    const mode = getSizeMode(tool);
+    if (mode === 'eraser') return board.eraserSize;
+    if (mode === 'text') return board.textSize;
+    if (mode === 'stamp') return board.stampSize;
+    return board.brushSize;
+  }
+
+  function updateSizeVisuals(tool) {
+    if (!sizeSliderEl || !sizeCircleDotEl || !sizeReadoutEl) return;
+    const mode = getSizeMode(tool);
+    const cfg = SIZE_CONFIG[mode];
+    const current = getCurrentSizeForTool(tool);
+
+    sizeSliderEl.min = String(cfg.min);
+    sizeSliderEl.max = String(cfg.max);
+    sizeSliderEl.step = String(cfg.step);
+    sizeSliderEl.value = String(current);
+    sizeSliderEl.title = `${cfg.label}: ${current}px`;
+    sizeSliderEl.setAttribute('aria-label', cfg.label);
+
+    sizeReadoutEl.textContent = `${current}px`;
+    if (sizeCircleBadgeEl) {
+      sizeCircleBadgeEl.title = `${cfg.label}: ${current}px`;
+    }
+
+    // Compact proportional circle inside the slider badge (5px..22px)
+    const ratio = (current - cfg.min) / Math.max(1, cfg.max - cfg.min);
+    const compactDiameter = Math.round(5 + ratio * 17);
+    sizeCircleDotEl.style.width = `${compactDiameter}px`;
+    sizeCircleDotEl.style.height = `${compactDiameter}px`;
+
+    if (mode === 'eraser') {
+      sizeCircleDotEl.style.background = '#e2e8f0';
+      sizeCircleDotEl.style.border = '1.5px dashed #64748b';
+    } else {
+      sizeCircleDotEl.style.background = board.color;
+      sizeCircleDotEl.style.border =
+        board.color.toLowerCase() === '#ffffff' ? '1.5px solid #94a3b8' : 'none';
+    }
+
+    // Floating actual-size circle preview
+    if (brushSizeFloatCircleEl && brushSizeFloatTextEl && brushSizeFloatReadoutEl) {
+      brushSizeFloatReadoutEl.textContent = `${current}px`;
+      const isText = mode === 'text';
+      brushSizeFloatCircleEl.classList.toggle('is-hidden', isText);
+      brushSizeFloatTextEl.classList.toggle('is-hidden', !isText);
+
+      if (isText) {
+        const fontPx = Math.max(16, Math.min(54, Math.round(current * 0.65)));
+        brushSizeFloatTextEl.style.fontSize = `${fontPx}px`;
+        brushSizeFloatTextEl.style.color = board.color;
+        brushSizeFloatTextEl.style.textShadow =
+          board.color.toLowerCase() === '#ffffff'
+            ? '0 0 2px rgba(15, 23, 42, 0.7)'
+            : 'none';
+      } else {
+        const visualDiameter = Math.max(3, Math.min(76, current));
+        brushSizeFloatCircleEl.style.width = `${visualDiameter}px`;
+        brushSizeFloatCircleEl.style.height = `${visualDiameter}px`;
+        if (mode === 'eraser') {
+          brushSizeFloatCircleEl.style.background = '#e2e8f0';
+          brushSizeFloatCircleEl.style.border = '2px dashed #64748b';
+        } else {
+          brushSizeFloatCircleEl.style.background = board.color;
+          brushSizeFloatCircleEl.style.border =
+            board.color.toLowerCase() === '#ffffff' ? '1.5px solid #94a3b8' : 'none';
+        }
+      }
+    }
+  }
+
+  function showBrushSizeFloat() {
+    if (!brushSizeFloatEl || !sizeSectionEl) return;
+    clearTimeout(sizeFloatHideTimer);
+    brushSizeFloatEl.classList.remove('is-hidden');
+    const panelRect = toolsPanel.getBoundingClientRect();
+    const sizeRect = sizeSectionEl.getBoundingClientRect();
+    const floatRect = brushSizeFloatEl.getBoundingClientRect();
+    const margin = 10;
+
+    let left = panelRect.right + 12;
+    if (left + floatRect.width > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - floatRect.width - margin);
+    }
+    let top = sizeRect.top + sizeRect.height / 2 - floatRect.height / 2;
+    top = Math.max(margin, Math.min(window.innerHeight - floatRect.height - margin, top));
+
+    brushSizeFloatEl.style.left = `${Math.round(left)}px`;
+    brushSizeFloatEl.style.top = `${Math.round(top)}px`;
+    requestAnimationFrame(() => brushSizeFloatEl.classList.add('is-visible'));
+  }
+
+  function scheduleHideBrushSizeFloat(delay = 650) {
+    if (!brushSizeFloatEl) return;
+    clearTimeout(sizeFloatHideTimer);
+    sizeFloatHideTimer = setTimeout(() => {
+      brushSizeFloatEl.classList.remove('is-visible');
+      setTimeout(() => {
+        if (!brushSizeFloatEl.classList.contains('is-visible')) {
+          brushSizeFloatEl.classList.add('is-hidden');
+        }
+      }, 170);
+    }, delay);
+  }
+
+  sizeSliderEl?.addEventListener('pointerdown', () => {
+    updateSizeVisuals(board.tool);
+    showBrushSizeFloat();
+  });
+
+  sizeSliderEl?.addEventListener('input', () => {
+    const px = Number(sizeSliderEl.value);
+    const mode = getSizeMode(board.tool);
+    if (mode === 'eraser') {
+      board.setEraserSize(px);
+    } else if (mode === 'text') {
+      board.setTextSize(px);
+    } else if (mode === 'stamp') {
+      board.setStampSize(px);
+      syncStampSizeControls();
+    } else {
+      board.setBrushSize(px);
+    }
+    updateSizeVisuals(board.tool);
+    updateBrushPreview();
+    studioLoop?.refreshNow();
+    showBrushSizeFloat();
+    scheduleHideBrushSizeFloat(750);
+  });
+
+  sizeSliderEl?.addEventListener('pointerup', () => scheduleHideBrushSizeFloat(500));
+  sizeSliderEl?.addEventListener('change', () => scheduleHideBrushSizeFloat(500));
+
+  // ============================================
+  // Animated Shapes Stamp Library (replaces right Gallery on Kaleidoscope tap)
+  // ============================================
+  const stampCanvases = new Map();
+
+  function renderStampLibraryGrid() {
+    if (!stampLibraryGridEl) return;
+    stampLibraryGridEl.innerHTML = '';
+    stampCanvases.clear();
+    for (const stamp of ANIMATED_STAMPS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `stamp-card${stamp.id === board.stampId ? ' is-active' : ''}`;
+      btn.dataset.stampId = stamp.id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(stamp.id === board.stampId));
+      btn.title = stamp.label;
+      btn.setAttribute('aria-label', stamp.label);
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'stamp-card-canvas';
+      canvas.width = 116;
+      canvas.height = 116;
+      btn.appendChild(canvas);
+      stampCanvases.set(stamp.id, canvas);
+
+      btn.addEventListener('click', () => {
+        board.setStampId(stamp.id);
+        updateStampLibrarySelection();
+        if (board.tool !== 'stamp') {
+          setActiveTool('stamp');
+        } else {
+          updatePaletteTriggerTooltip();
+          updateBrushPreview();
+        }
+        if (isMobileViewport()) {
+          closeMobileDrawers();
+        }
+      });
+
+      stampLibraryGridEl.appendChild(btn);
+    }
+
+    stampLibraryLoop = new StampLibraryPreviewLoop(() => board.color, stampCanvases);
+  }
+
+  function updateStampLibrarySelection() {
+    if (!stampLibraryGridEl) return;
+    for (const btn of stampLibraryGridEl.querySelectorAll('[data-stamp-id]')) {
+      const active = btn.dataset.stampId === board.stampId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', String(active));
+    }
+  }
+
+  function syncStampSizeControls() {
+    const px = board.stampSize;
+    if (stampSizeSliderEl) stampSizeSliderEl.value = String(px);
+    if (stampSizeReadoutEl) stampSizeReadoutEl.textContent = `${px}px`;
+  }
+
+  stampSizeSliderEl?.addEventListener('input', () => {
+    const px = Number(stampSizeSliderEl.value);
+    board.setStampSize(px);
+    syncStampSizeControls();
+    if (board.tool === 'stamp') {
+      updateSizeVisuals('stamp');
+      updateBrushPreview();
+      studioLoop?.refreshNow();
+    }
+  });
+
+  stampGapGroupEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-stamp-gap]');
+    if (!btn) return;
+    const gap = Number(btn.dataset.stampGap);
+    board.setStampGap(gap);
+    for (const b of stampGapGroupEl.querySelectorAll('[data-stamp-gap]')) {
+      b.classList.toggle('is-active', b === btn);
+    }
+  });
+
+  function setRightPanelMode(mode, {openPanel = true} = {}) {
+    rightPanelMode = mode === 'stamps' ? 'stamps' : 'stickers';
+    const isStamps = rightPanelMode === 'stamps';
+    stickerGalleryView?.classList.toggle('is-hidden', isStamps);
+    stampLibraryView?.classList.toggle('is-hidden', !isStamps);
+
+    if (openPanel) {
+      if (isMobileViewport()) {
+        toolsPanel.classList.remove('is-open');
+        drawerBackdrop.classList.remove('is-hidden');
+      }
+      galleryPanel.classList.remove('is-collapsed');
+      btnToggleGallery.setAttribute('aria-expanded', 'true');
+    }
+
+    const panelVisible = !galleryPanel.classList.contains('is-collapsed');
+    btnOpenGalleryTool?.classList.toggle('is-active', !isStamps && panelVisible);
+    if (isStamps && panelVisible) {
+      stampLibraryLoop?.start();
+    } else {
+      stampLibraryLoop?.stop();
+    }
+  }
+
+  btnOpenGalleryTool?.addEventListener('click', () => {
+    setRightPanelMode('stickers', {openPanel: true});
+  });
+
+  btnSwitchToStickers?.addEventListener('click', () => {
+    setRightPanelMode('stickers', {openPanel: true});
+  });
+
+  btnCloseStampLibrary?.addEventListener('click', () => {
+    galleryPanel.classList.add('is-collapsed');
+    btnToggleGallery.setAttribute('aria-expanded', 'false');
+    btnOpenGalleryTool?.classList.remove('is-active');
+    stampLibraryLoop?.stop();
+    if (isMobileViewport()) {
+      drawerBackdrop.classList.add('is-hidden');
+    }
+  });
+
   function setActiveTool(tool) {
+    closeStyleStudio();
     board.setTool(tool);
     for (const btn of document.querySelectorAll('.tool-btn')) {
       btn.classList.toggle('is-active', btn.dataset.tool === tool);
@@ -672,57 +1301,57 @@ function init() {
 
     const showSizes =
       tool === 'pen' ||
+      tool === 'stamp' ||
       tool === 'eraser' ||
       tool === 'line' ||
       tool === 'rect' ||
       tool === 'ellipse' ||
       tool === 'text';
-    const showLineStyle =
-      tool === 'pen' || tool === 'line' || tool === 'rect' || tool === 'ellipse';
-    const showShapeFill = tool === 'rect' || tool === 'ellipse';
+    const showColor =
+      tool === 'pen' ||
+      tool === 'stamp' ||
+      tool === 'line' ||
+      tool === 'rect' ||
+      tool === 'ellipse' ||
+      tool === 'fill' ||
+      tool === 'text';
+    const showControlsSection = showColor || tool === 'eraser';
 
-    sizeSectionEl.classList.toggle('is-hidden', !showSizes);
-    styleSectionEl.classList.toggle('is-hidden', !showLineStyle);
-    shapeFillSectionEl.classList.toggle('is-hidden', !showShapeFill);
+    drawControlsSectionEl?.classList.toggle('is-hidden', !showControlsSection);
+    colorSectionEl?.classList.toggle('is-hidden', !showColor);
+    sizeSectionEl?.classList.toggle('is-hidden', !showSizes);
 
     if (showSizes) {
-      renderSizePresets(tool);
+      updateSizeVisuals(tool);
     }
+    if (tool === 'stamp') {
+      syncStampSizeControls();
+      setRightPanelMode('stamps', {openPanel: true});
+    }
+    updateLineStyleUi();
+    updateDrawAnimUi();
+    updateShapeFillUi();
+    updateBrushPreview();
     updateFillTileUi();
   }
 
   for (const btn of document.querySelectorAll('.tool-btn')) {
     btn.addEventListener('click', () => {
       if (btn.disabled) return;
-      setActiveTool(btn.dataset.tool);
-      if (isMobileViewport() && btn.dataset.tool !== 'fill') {
+      const nextTool = btn.dataset.tool;
+      setActiveTool(nextTool);
+      if (isMobileViewport() && nextTool !== 'fill' && nextTool !== 'stamp') {
         closeMobileDrawers();
       }
     });
   }
 
-  lineStyleGroupEl.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-line-style]');
-    if (!btn) return;
-    board.setLineStyle(btn.dataset.lineStyle);
-    for (const el of lineStyleGroupEl.querySelectorAll('[data-line-style]')) {
-      el.classList.toggle('is-active', el === btn);
-    }
-    updateBrushPreview();
-  });
-
-  shapeFillGroupEl.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-shape-fill]');
-    if (!btn) return;
-    board.setShapeFillMode(btn.dataset.shapeFill);
-    for (const el of shapeFillGroupEl.querySelectorAll('[data-shape-fill]')) {
-      el.classList.toggle('is-active', el === btn);
-    }
-    updateFillTileUi();
-  });
-
   renderPalette();
+  updatePaletteTriggerTooltip();
+  renderDrawAnimColor2Swatches();
   renderTilePalette();
+  renderStampLibraryGrid();
+  syncStampSizeControls();
   onRealisticTilesReady(() => {
     if (board.fillTileStyle === 'realistic') {
       renderTilePalette();
@@ -754,7 +1383,7 @@ function init() {
 
       const lbl = document.createElement('span');
       lbl.className = 'selection-label';
-      lbl.textContent = 'Action';
+      lbl.textContent = 'Действие';
       selectionAnimGroup.appendChild(lbl);
 
       for (const opt of options) {
@@ -788,7 +1417,7 @@ function init() {
   btnSelDelete.addEventListener('click', () => board.deleteSelected());
 
   // ============================================
-  // Top Bar Controls: Undo/Redo & Camera
+  // History & Camera Controls
   // ============================================
   btnUndo.addEventListener('click', () => board.undo());
   btnRedo.addEventListener('click', () => board.redo());
@@ -821,10 +1450,12 @@ function init() {
   }
 
   function closeMobileDrawers() {
+    closeStyleStudio();
     toolsPanel.classList.remove('is-open');
     if (isMobileViewport()) {
       galleryPanel.classList.add('is-collapsed');
       btnToggleGallery.setAttribute('aria-expanded', 'false');
+      stampLibraryLoop?.stop();
     }
     drawerBackdrop.classList.add('is-hidden');
   }
@@ -840,21 +1471,30 @@ function init() {
 
   btnToggleGallery.addEventListener('click', () => {
     const collapsed = galleryPanel.classList.contains('is-collapsed');
-    if (isMobileViewport()) {
-      toolsPanel.classList.remove('is-open');
-      galleryPanel.classList.toggle('is-collapsed', !collapsed);
-      btnToggleGallery.setAttribute('aria-expanded', String(collapsed));
-      drawerBackdrop.classList.toggle('is-hidden', !collapsed);
+    // If the right panel is open showing Animated Shapes, clicking Stickers switches it back to Stickers
+    if (!collapsed && rightPanelMode === 'stamps') {
+      setRightPanelMode('stickers', {openPanel: true});
+      return;
+    }
+
+    if (collapsed) {
+      setRightPanelMode('stickers', {openPanel: true});
     } else {
-      galleryPanel.classList.toggle('is-collapsed');
-      const expanded = !galleryPanel.classList.contains('is-collapsed');
-      btnToggleGallery.setAttribute('aria-expanded', String(expanded));
+      galleryPanel.classList.add('is-collapsed');
+      btnToggleGallery.setAttribute('aria-expanded', 'false');
+      btnOpenGalleryTool?.classList.remove('is-active');
+      stampLibraryLoop?.stop();
+      if (isMobileViewport()) {
+        drawerBackdrop.classList.add('is-hidden');
+      }
     }
   });
 
   btnCloseGallery.addEventListener('click', () => {
     galleryPanel.classList.add('is-collapsed');
     btnToggleGallery.setAttribute('aria-expanded', 'false');
+    btnOpenGalleryTool?.classList.remove('is-active');
+    stampLibraryLoop?.stop();
     if (isMobileViewport()) {
       drawerBackdrop.classList.add('is-hidden');
     }
@@ -938,9 +1578,10 @@ function init() {
   });
 
   // ============================================
-  // Modals: Share Link, Session Switcher, Clear
+  // Modals: Share Link, Session Switcher, New, Save, Load, Export JPG
   // ============================================
   function openModal(modal) {
+    closeStyleStudio();
     modal.classList.remove('is-hidden');
   }
 
@@ -969,7 +1610,7 @@ function init() {
     if (!links.length) {
       const hint = document.createElement('p');
       hint.className = 'modal-desc';
-      hint.textContent = 'No tokenized links yet. Click "Create Link" to generate one.';
+      hint.textContent = 'Персональных ссылок пока нет. Нажмите «Создать ссылку», чтобы сделать новую.';
       linksListEl.appendChild(hint);
       return;
     }
@@ -984,13 +1625,13 @@ function init() {
 
       const labelEl = document.createElement('span');
       labelEl.className = 'link-item-label';
-      labelEl.textContent = item.label || 'Student Link';
+      labelEl.textContent = item.label || 'Ссылка ученика';
 
       const metaEl = document.createElement('span');
       metaEl.className = 'link-item-meta';
       metaEl.textContent = item.revoked
-        ? 'Revoked'
-        : new Date(item.createdAt || Date.now()).toLocaleDateString();
+        ? 'Отозвана'
+        : new Date(item.createdAt || Date.now()).toLocaleDateString('ru-RU');
 
       top.append(labelEl, metaEl);
 
@@ -1006,21 +1647,21 @@ function init() {
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'action-btn action-btn-primary';
-      copyBtn.textContent = 'Copy Student Link';
+      copyBtn.textContent = 'Копировать ссылку';
       copyBtn.disabled = Boolean(item.revoked);
       copyBtn.addEventListener('click', async () => {
         const ok = await copyText(url);
-        showToast(ok ? 'Student link copied!' : 'Copy failed — select URL manually');
+        showToast(ok ? 'Ссылка ученика скопирована!' : 'Не удалось скопировать — выделите ссылку вручную');
       });
 
       const revokeBtn = document.createElement('button');
       revokeBtn.type = 'button';
       revokeBtn.className = 'action-btn';
-      revokeBtn.textContent = item.revoked ? 'Revoked' : 'Revoke';
+      revokeBtn.textContent = item.revoked ? 'Отозвана' : 'Отозвать';
       revokeBtn.disabled = Boolean(item.revoked);
       revokeBtn.addEventListener('click', () => {
         sync.revokeStudentLink(item.token);
-        showToast('Link revoked');
+        showToast('Ссылка отозвана');
       });
 
       actions.append(copyBtn, revokeBtn);
@@ -1042,12 +1683,12 @@ function init() {
     const label = inputLinkLabel.value.trim();
     sync.createStudentLink(label);
     inputLinkLabel.value = '';
-    showToast('New student link created');
+    showToast('Создана новая ссылка для ученика');
   });
 
   btnCopyDirectStudent?.addEventListener('click', async () => {
     const ok = await copyText(directStudentUrlInput.value);
-    showToast(ok ? 'Direct student URL copied!' : 'Copy failed');
+    showToast(ok ? 'Прямая ссылка скопирована!' : 'Не удалось скопировать');
   });
 
   // Switch Session Modal (Teacher)
@@ -1091,19 +1732,273 @@ function init() {
     window.location.href = `/draw.html?st=${encodeURIComponent(next)}&role=admin`;
   });
 
-  // Clear Board Modal (Teacher)
-  btnClear?.addEventListener('click', () => {
+  // New Black / White Page Modal (Teacher)
+  let pendingClearBg = '#000000';
+  const modalClearTitleEl = document.getElementById('modal-clear-title');
+
+  function openNewPageConfirm(bgHex) {
     if (!isTeacher) return;
+    pendingClearBg = bgHex;
+    const isWhite = bgHex.toLowerCase() === '#ffffff';
+    if (modalClearTitleEl) {
+      modalClearTitleEl.textContent = isWhite
+        ? 'Начать новый белый лист?'
+        : 'Начать новый чёрный лист?';
+    }
+    if (btnConfirmClear) {
+      btnConfirmClear.textContent = isWhite ? 'Новый белый лист' : 'Новый чёрный лист';
+    }
     openModal(modalClear);
-  });
+  }
+
+  btnNewBoardBlack?.addEventListener('click', () => openNewPageConfirm('#000000'));
+  btnNewBoardWhite?.addEventListener('click', () => openNewPageConfirm('#ffffff'));
 
   btnConfirmClear?.addEventListener('click', () => {
     if (!isTeacher) return;
-    sync.clearBoard();
+    const targetBg = pendingClearBg || '#000000';
+    sync.clearBoard(targetBg);
     board.renderFullState(sync.state);
     board.clearHistory();
+    // Auto-flip pen color if it matches the new page background so strokes are immediately visible
+    if (targetBg.toLowerCase() === '#000000' && board.color.toLowerCase() === '#000000') {
+      setActiveColor('#ffffff');
+    } else if (targetBg.toLowerCase() === '#ffffff' && board.color.toLowerCase() === '#ffffff') {
+      setActiveColor('#000000');
+    }
     closeModal(modalClear);
-    showToast('Board cleared');
+    showToast(
+      targetBg.toLowerCase() === '#ffffff'
+        ? 'Открыт новый белый лист'
+        : 'Открыт новый чёрный лист',
+    );
+  });
+
+  // Export Board as JPG
+  btnExportJpg?.addEventListener('click', () => {
+    closeStyleStudio();
+    const ok = board.exportBoardAsJpg(formatExportFilename(session.student));
+    showToast(ok ? 'Доска сохранена как JPG' : 'Не удалось сохранить JPG');
+  });
+
+  // Save Current Board Modal (per-student)
+  btnSaveBoard?.addEventListener('click', () => {
+    if (!sync.canEdit()) {
+      showToast('Рисование приостановлено учителем');
+      return;
+    }
+    pendingSaveThumbnail = board.captureThumbnailDataUrl();
+    if (savePreviewImg) {
+      savePreviewImg.src = pendingSaveThumbnail || '';
+    }
+    if (saveStudentNameEl) {
+      saveStudentNameEl.textContent = session.student;
+    }
+    if (inputSaveName) {
+      const dateStr = formatSaveTimestamp(Date.now());
+      inputSaveName.value = `${session.student} — ${dateStr}`;
+    }
+    openModal(modalSave);
+    if (inputSaveName) {
+      inputSaveName.focus();
+      inputSaveName.select();
+    }
+  });
+
+  formSaveBoard?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!sync.canEdit()) {
+      showToast('Рисование приостановлено учителем');
+      return;
+    }
+    const name = (inputSaveName?.value || '').trim();
+    if (!name) return;
+
+    if (btnConfirmSave) btnConfirmSave.disabled = true;
+    try {
+      const res = await fetch(
+        `/api/saves?st=${encodeURIComponent(session.student)}`,
+        {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            name,
+            thumbnail: pendingSaveThumbnail,
+            role: session.role,
+          }),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Не удалось сохранить доску');
+        return;
+      }
+      closeModal(modalSave);
+      showToast(`Сохранено: «${name}»`);
+    } catch {
+      showToast('Сейчас не удалось сохранить доску');
+    } finally {
+      if (btnConfirmSave) btnConfirmSave.disabled = false;
+    }
+  });
+
+  // Load Student Saves Modal (strictly this student only)
+  async function refreshStudentSavesList() {
+    if (!savesListEl) return;
+    savesListEl.innerHTML = '';
+    const loadingEl = document.createElement('div');
+    loadingEl.className = 'saves-empty';
+    loadingEl.textContent = 'Загрузка сохранённых досок...';
+    savesListEl.appendChild(loadingEl);
+
+    try {
+      const res = await fetch(
+        `/api/saves?st=${encodeURIComponent(session.student)}`,
+        {cache: 'no-store'},
+      );
+      if (!res.ok) {
+        loadingEl.textContent = 'Не удалось загрузить сохранённые доски.';
+        return;
+      }
+      const data = await res.json();
+      const saves = Array.isArray(data.saves) ? data.saves : [];
+      savesListEl.innerHTML = '';
+
+      if (saves.length === 0) {
+        const emptyEl = document.createElement('div');
+        emptyEl.className = 'saves-empty';
+        emptyEl.textContent = `У ученика ${session.student} пока нет сохранённых досок. Нажмите «Сохранить», чтобы оставить рисунок.`;
+        savesListEl.appendChild(emptyEl);
+        return;
+      }
+
+      for (const item of saves) {
+        const card = document.createElement('div');
+        card.className = 'save-card';
+
+        const thumbWrap = document.createElement('div');
+        thumbWrap.className = 'save-card-thumb-wrap';
+        if (item.thumbnail) {
+          const img = document.createElement('img');
+          img.className = 'save-card-thumb';
+          img.src = item.thumbnail;
+          img.alt = item.name || 'Сохранённая доска';
+          thumbWrap.appendChild(img);
+        } else {
+          const emptyThumb = document.createElement('span');
+          emptyThumb.className = 'save-card-thumb-empty';
+          emptyThumb.textContent = 'Без превью';
+          thumbWrap.appendChild(emptyThumb);
+        }
+
+        const body = document.createElement('div');
+        body.className = 'save-card-body';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'save-card-title';
+        titleEl.textContent = item.name || 'Без названия';
+        titleEl.title = item.name || 'Без названия';
+
+        const metaEl = document.createElement('div');
+        metaEl.className = 'save-card-meta';
+        const itemCount = Number(item.objectCount) || 0;
+        const countLabel = formatRuItemsCount(itemCount);
+        metaEl.textContent = `${formatSaveTimestamp(item.createdAt)} · ${countLabel}`;
+
+        const actions = document.createElement('div');
+        actions.className = 'save-card-actions';
+
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'action-btn action-btn-primary';
+        loadBtn.textContent = 'Загрузить';
+        loadBtn.addEventListener('click', async () => {
+          if (!sync.canEdit()) {
+            showToast('Рисование приостановлено учителем');
+            return;
+          }
+          loadBtn.disabled = true;
+          try {
+            const loadRes = await fetch(
+              `/api/saves/load?st=${encodeURIComponent(session.student)}`,
+              {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                  saveId: item.id,
+                  role: session.role,
+                }),
+              },
+            );
+            const loadData = await loadRes.json().catch(() => ({}));
+            if (!loadRes.ok) {
+              showToast(loadData.error || 'Не удалось загрузить сохранённую доску');
+              loadBtn.disabled = false;
+              return;
+            }
+            board.clearHistory();
+            closeModal(modalLoad);
+            showToast(`Загружено: «${item.name || 'сохранённая доска'}»`);
+          } catch {
+            showToast('Не удалось загрузить сохранённую доску');
+            loadBtn.disabled = false;
+          }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'action-btn save-delete-btn';
+        delBtn.title = 'Удалить это сохранение';
+        delBtn.setAttribute('aria-label', `Удалить ${item.name || 'сохранённую доску'}`);
+        delBtn.innerHTML =
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>';
+        delBtn.addEventListener('click', async () => {
+          if (!sync.canEdit()) {
+            showToast('Рисование приостановлено учителем');
+            return;
+          }
+          delBtn.disabled = true;
+          try {
+            const delRes = await fetch(
+              `/api/saves?st=${encodeURIComponent(session.student)}&id=${encodeURIComponent(item.id)}&role=${encodeURIComponent(session.role)}`,
+              {method: 'DELETE'},
+            );
+            if (!delRes.ok) {
+              showToast('Не удалось удалить сохранение');
+              delBtn.disabled = false;
+              return;
+            }
+            showToast('Сохранённая доска удалена');
+            void refreshStudentSavesList();
+          } catch {
+            showToast('Не удалось удалить сохранение');
+            delBtn.disabled = false;
+          }
+        });
+
+        actions.append(loadBtn, delBtn);
+        body.append(titleEl, metaEl, actions);
+        card.append(thumbWrap, body);
+        savesListEl.appendChild(card);
+      }
+    } catch {
+      savesListEl.innerHTML = '';
+      const errEl = document.createElement('div');
+      errEl.className = 'saves-empty';
+      errEl.textContent = 'Не удалось загрузить сохранённые доски.';
+      savesListEl.appendChild(errEl);
+    }
+  }
+
+  btnLoadBoard?.addEventListener('click', () => {
+    if (!sync.canEdit()) {
+      showToast('Рисование приостановлено учителем');
+      return;
+    }
+    if (loadStudentNameEl) loadStudentNameEl.textContent = session.student;
+    if (loadStudentDescNameEl) loadStudentDescNameEl.textContent = session.student;
+    openModal(modalLoad);
+    void refreshStudentSavesList();
   });
 
   // ============================================
@@ -1115,9 +2010,15 @@ function init() {
       tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
     if (e.key === 'Escape') {
+      if (studioOpen) {
+        closeStyleStudio();
+        return;
+      }
       closeModal(modalShare);
       closeModal(modalSession);
       closeModal(modalClear);
+      closeModal(modalSave);
+      closeModal(modalLoad);
       board.selectObject(null);
       return;
     }
@@ -1174,6 +2075,7 @@ function init() {
       v: 'select',
       h: 'pan',
       p: 'pen',
+      k: 'stamp',
       e: 'eraser',
       l: 'line',
       r: 'rect',

@@ -7,92 +7,92 @@
 const TILE_SIZE = 128;
 
 export const TILE_STYLES = [
-  {id: 'realistic', label: 'Real'},
-  {id: 'cartoon', label: 'Cartoon'},
-  {id: 'minecraft', label: 'Minecraft'},
+  {id: 'realistic', label: 'Реализм'},
+  {id: 'cartoon', label: 'Мультяшный'},
+  {id: 'minecraft', label: 'Майнкрафт'},
 ];
 
 export const FILL_TILES = [
   {
     id: 'grass',
-    name: 'Grass',
+    name: 'Трава',
     names: {en: 'grass', ru: 'трава', he: 'דשא'},
     fallbackColor: '#48b853',
     flatMaskColor: [101, 163, 73],
   },
   {
     id: 'sky',
-    name: 'Sky',
+    name: 'Небо',
     names: {en: 'sky', ru: 'небо', he: 'שמיים'},
     fallbackColor: '#6ec6ff',
     flatMaskColor: [113, 189, 237],
   },
   {
     id: 'sand',
-    name: 'Sand',
+    name: 'Песок',
     names: {en: 'sand', ru: 'песок', he: 'חול'},
     fallbackColor: '#f4d58d',
     flatMaskColor: [232, 204, 134],
   },
   {
     id: 'water',
-    name: 'Water',
+    name: 'Вода',
     names: {en: 'water', ru: 'вода', he: 'מים'},
     fallbackColor: '#1da8e0',
     flatMaskColor: [41, 152, 198],
   },
   {
     id: 'fire',
-    name: 'Fire',
+    name: 'Огонь',
     names: {en: 'fire', ru: 'огонь', he: 'אש'},
     fallbackColor: '#f97316',
     flatMaskColor: [229, 98, 52],
   },
   {
     id: 'snow',
-    name: 'Snow',
+    name: 'Снег',
     names: {en: 'snow', ru: 'снег', he: 'שלג'},
     fallbackColor: '#e8f4fd',
     flatMaskColor: [214, 232, 245],
   },
   {
     id: 'rocks',
-    name: 'Rocks',
+    name: 'Камни',
     names: {en: 'rocks', ru: 'камни', he: 'אבנים'},
     fallbackColor: '#94a3b8',
     flatMaskColor: [134, 142, 154],
   },
   {
     id: 'bricks',
-    name: 'Bricks',
+    name: 'Кирпичи',
     names: {en: 'bricks', ru: 'кирпичи', he: 'לבנים'},
     fallbackColor: '#c85038',
     flatMaskColor: [184, 88, 66],
   },
   {
     id: 'wood',
-    name: 'Wood',
+    name: 'Дерево',
     names: {en: 'wood', ru: 'дерево', he: 'עץ'},
     fallbackColor: '#c88a4b',
     flatMaskColor: [186, 134, 82],
   },
   {
     id: 'night',
-    name: 'Night',
+    name: 'Ночь',
     names: {en: 'night sky', ru: 'ночь', he: 'לילה'},
     fallbackColor: '#171e46',
     flatMaskColor: [38, 44, 92],
   },
   {
     id: 'lava',
-    name: 'Lava',
+    name: 'Лава',
     names: {en: 'lava', ru: 'лава', he: 'לבה'},
     fallbackColor: '#dc2626',
     flatMaskColor: [168, 58, 36],
   },
   {
     id: 'ice',
-    name: 'Ice',
+    name: 'Лёд',
     names: {en: 'ice', ru: 'лёд', he: 'קרח'},
     fallbackColor: '#7dd3fc',
     flatMaskColor: [138, 224, 238],
@@ -111,7 +111,7 @@ export function normalizeTileStyle(style) {
 export function getTileStyleLabel(style) {
   const norm = normalizeTileStyle(style);
   const found = TILE_STYLES.find((s) => s.id === norm);
-  return found ? found.label : 'Cartoon';
+  return found ? found.label : 'Мультяшный';
 }
 
 export function getTileMeta(tileId) {

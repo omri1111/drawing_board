@@ -1,19 +1,19 @@
 export const CHARACTER_ANIMATIONS = [
-  {id: 'walk-place', label: 'Walk (Place)'},
-  {id: 'walk-around', label: 'Walk Around'},
-  {id: 'run-place', label: 'Run (Place)'},
-  {id: 'run-around', label: 'Run Around'},
-  {id: 'jump', label: 'Jump'},
-  {id: 'none', label: 'Still'},
+  {id: 'walk-place', label: 'Идти (на месте)'},
+  {id: 'walk-around', label: 'Гулять'},
+  {id: 'run-place', label: 'Бег (на месте)'},
+  {id: 'run-around', label: 'Бегать'},
+  {id: 'jump', label: 'Прыгать'},
+  {id: 'none', label: 'На месте'},
 ];
 
 export const STICKER_ANIMATIONS = [
-  {id: 'drive-around', label: 'Move Around'},
-  {id: 'fly-around', label: 'Fly Around'},
-  {id: 'swim-around', label: 'Swim'},
-  {id: 'jump', label: 'Bounce'},
-  {id: 'spin', label: 'Spin'},
-  {id: 'none', label: 'Still'},
+  {id: 'drive-around', label: 'Ехать'},
+  {id: 'fly-around', label: 'Летать'},
+  {id: 'swim-around', label: 'Плыть'},
+  {id: 'jump', label: 'Прыгать'},
+  {id: 'spin', label: 'Крутиться'},
+  {id: 'none', label: 'На месте'},
 ];
 
 const DEFAULT_ANIM_BY_BASE = {

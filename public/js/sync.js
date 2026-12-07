@@ -51,7 +51,7 @@ export class BoardSync {
         animationsPlaying: true,
         boardWidth: 1600,
         boardHeight: 1000,
-        backgroundColor: '#ffffff',
+        backgroundColor: '#000000',
       },
       studentLinks: [],
       objects: {},
@@ -114,7 +114,7 @@ export class BoardSync {
 
     this.setStatus(
       'connecting',
-      this.reconnectAttempts > 0 ? 'Reconnecting' : 'Connecting',
+      this.reconnectAttempts > 0 ? 'Переподключение' : 'Подключение',
     );
 
     const ws = new WebSocket(this.buildWsUrl());
@@ -122,7 +122,7 @@ export class BoardSync {
 
     ws.addEventListener('open', () => {
       this.reconnectAttempts = 0;
-      this.setStatus('connected', 'Synced');
+      this.setStatus('connected', 'Синхронизировано');
       this.startPing();
       this.flushQueue();
     });
@@ -143,7 +143,7 @@ export class BoardSync {
         this.ws = null;
       }
       if (this.closedIntentionally || event.code === 4003) {
-        this.setStatus('offline', event.code === 4003 ? 'Link Revoked' : 'Offline');
+        this.setStatus('offline', event.code === 4003 ? 'Ссылка отозвана' : 'Нет сети');
         return;
       }
       this.scheduleReconnect();
@@ -174,7 +174,7 @@ export class BoardSync {
     if (this.reconnectTimer || this.closedIntentionally) return;
     const delay = Math.min(1000 * Math.pow(1.6, this.reconnectAttempts), 8000);
     this.reconnectAttempts += 1;
-    this.setStatus('offline', 'Reconnecting');
+    this.setStatus('offline', 'Переподключение');
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.connect();
@@ -215,7 +215,7 @@ export class BoardSync {
         });
       }
       if (this.status === 'syncing') {
-        this.setStatus('connected', 'Synced');
+        this.setStatus('connected', 'Синхронизировано');
       }
       return;
     }
@@ -282,7 +282,7 @@ export class BoardSync {
         animationsPlaying: incoming.settings?.animationsPlaying !== false,
         boardWidth: incoming.settings?.boardWidth || 1600,
         boardHeight: incoming.settings?.boardHeight || 1000,
-        backgroundColor: incoming.settings?.backgroundColor || '#ffffff',
+        backgroundColor: incoming.settings?.backgroundColor || '#000000',
       },
       studentLinks: Array.isArray(incoming.studentLinks)
         ? incoming.studentLinks
@@ -393,7 +393,7 @@ export class BoardSync {
     });
 
     if (this.status === 'connected') {
-      this.setStatus('syncing', 'Syncing');
+      this.setStatus('syncing', 'Синхронизация');
     }
 
     this.enqueueOrSend({
@@ -430,8 +430,12 @@ export class BoardSync {
     });
   }
 
-  clearBoard() {
+  clearBoard(backgroundColor = '#000000') {
     if (this.role !== 'admin') return;
+    const targetBg =
+      typeof backgroundColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(backgroundColor)
+        ? backgroundColor
+        : '#000000';
     const allIds = Object.keys(this.state.objects);
     for (const id of allIds) {
       this.state.tombstones[id] = {
@@ -440,8 +444,8 @@ export class BoardSync {
       };
       delete this.state.objects[id];
     }
-    this.state.settings.backgroundColor = '#ffffff';
-    this.enqueueOrSend({type: 'board:clear'});
+    this.state.settings.backgroundColor = targetBg;
+    this.enqueueOrSend({type: 'board:clear', backgroundColor: targetBg});
   }
 
   createStudentLink(label = '') {

@@ -1196,6 +1196,10 @@ for (const style of FALLBACK_STYLES) {
   }
 }
 
+export function getAnimatedCharacterItems() {
+  return CATALOG_ITEMS.filter((item) => item.isCharacter);
+}
+
 export function getFallbackCatalogJson() {
   return JSON.stringify({
     fallback: true,

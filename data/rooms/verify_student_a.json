@@ -1,0 +1,16 @@
+{
+  "roomId": "verify_student_a",
+  "schemaVersion": 1,
+  "updatedAt": 1796644456468,
+  "settingsVersion": 2,
+  "settings": {
+    "drawingEnabled": true,
+    "animationsPlaying": true,
+    "boardWidth": 1600,
+    "boardHeight": 1000,
+    "backgroundColor": "#ffffff"
+  },
+  "studentLinks": [],
+  "objects": {},
+  "tombstones": {}
+}

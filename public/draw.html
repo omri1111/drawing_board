@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>Draw &amp; Learn — Classroom Whiteboard</title>
+    <title>Доска для рисования</title>
     <meta
       name="description"
-      content="Collaborative classroom drawing board with real-time sync and multilingual picture stickers for teachers and kids."
+      content="Совместная доска для рисования с синхронизацией в реальном времени, живыми фигурами и стикерами."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -28,8 +28,8 @@
             id="btn-mobile-tools"
             class="icon-btn mobile-only"
             type="button"
-            aria-label="Toggle drawing tools"
-            title="Drawing tools"
+            aria-label="Переключить инструменты рисования"
+            title="Инструменты рисования"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -38,80 +38,37 @@
             </svg>
           </button>
 
-          <div class="brand-mark">
-            <span class="brand-emblem" aria-hidden="true">
-              <svg viewBox="0 0 28 28" fill="none">
-                <rect x="2" y="2" width="24" height="24" rx="8" fill="#2563EB" />
-                <path
-                  d="M9.5 18.5L17.8 10.2C18.5 9.5 19.6 9.5 20.3 10.2C21 10.9 21 12 20.3 12.7L12 21L8.2 21.8L9.5 18.5Z"
-                  fill="#FFFFFF"
-                />
-                <circle cx="9.2" cy="9.2" r="2.2" fill="#FACC15" />
-              </svg>
-            </span>
-            <span class="brand-title">Draw &amp; Learn</span>
-          </div>
-
-          <div class="session-meta" aria-label="Session status">
+          <div class="session-meta" aria-label="Статус сессии">
             <button
               id="btn-session-switch"
               class="meta-link"
               type="button"
-              title="Switch student board"
+              title="Переключить доску ученика"
             >
               <span id="session-name">maya</span>
             </button>
             <span class="meta-sep" aria-hidden="true">&middot;</span>
-            <span id="role-label" class="meta-text">Teacher</span>
+            <span id="role-label" class="meta-text">Учитель</span>
             <span class="meta-sep hide-xs" aria-hidden="true">&middot;</span>
             <span id="peer-count" class="meta-text tabular-nums hide-xs"
-              >1 online</span
+              >1 в сети</span
             >
             <span class="meta-sep hide-sm" aria-hidden="true">&middot;</span>
             <span id="sync-status" class="sync-status hide-sm" data-state="connecting">
               <span class="sync-dot" aria-hidden="true"></span>
-              <span id="sync-status-text">Connecting</span>
+              <span id="sync-status-text">Подключение</span>
             </span>
           </div>
         </div>
 
         <div class="topbar-center">
-          <div class="control-group control-pill-surface" role="group" aria-label="History">
-            <button
-              id="btn-undo"
-              class="icon-btn"
-              type="button"
-              title="Undo (Ctrl+Z)"
-              aria-label="Undo"
-              disabled
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M9 14L4 9l5-5" />
-                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-              </svg>
-            </button>
-            <button
-              id="btn-redo"
-              class="icon-btn"
-              type="button"
-              title="Redo (Ctrl+Y)"
-              aria-label="Redo"
-              disabled
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M15 14l5-5-5-5" />
-                <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="control-group control-pill-surface zoom-group hide-xs" role="group" aria-label="Zoom">
+          <div class="control-group control-pill-surface zoom-group hide-xs" role="group" aria-label="Масштаб">
             <button
               id="btn-zoom-out"
               class="icon-btn"
               type="button"
-              title="Zoom out (-)"
-              aria-label="Zoom out"
+              title="Уменьшить (-)"
+              aria-label="Уменьшить"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
@@ -122,7 +79,7 @@
               id="btn-zoom-reset"
               class="zoom-readout tabular-nums"
               type="button"
-              title="Reset zoom to 100%"
+              title="Сбросить масштаб до 100%"
             >
               100%
             </button>
@@ -130,8 +87,8 @@
               id="btn-zoom-in"
               class="icon-btn"
               type="button"
-              title="Zoom in (+)"
-              aria-label="Zoom in"
+              title="Увеличить (+)"
+              aria-label="Увеличить"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
@@ -142,9 +99,9 @@
               id="btn-zoom-fit"
               class="text-btn"
               type="button"
-              title="Fit board to screen"
+              title="Вместить доску на экран"
             >
-              Fit
+              Вместить
             </button>
           </div>
 
@@ -152,79 +109,50 @@
             id="btn-anim-play"
             class="action-btn action-btn-anim is-playing"
             type="button"
-            title="Play or pause all sticker animations"
+            title="Запустить или остановить все анимации"
             aria-pressed="true"
           >
             <svg id="icon-anim-play" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="6" y="4" width="4" height="16" rx="1" />
               <rect x="14" y="4" width="4" height="16" rx="1" />
             </svg>
-            <span id="btn-anim-label">Pause</span>
+            <span id="btn-anim-label">Пауза</span>
           </button>
         </div>
 
         <div class="topbar-right">
-          <a
-            href="/styles.html"
-            class="action-btn teacher-only"
-            title="Compare 10 ranked UI interface styles"
-            style="text-decoration: none;"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="13.5" cy="6.5" r="0.5" fill="currentColor" />
-              <circle cx="17.5" cy="10.5" r="0.5" fill="currentColor" />
-              <circle cx="8.5" cy="7.5" r="0.5" fill="currentColor" />
-              <circle cx="6.5" cy="12.5" r="0.5" fill="currentColor" />
-              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z" />
-            </svg>
-            <span class="hide-lg">Styles</span>
-          </a>
-
           <button
             id="btn-pause-toggle"
             class="action-btn teacher-only"
             type="button"
-            title="Pause or resume student drawing"
+            title="Остановить или разрешить рисование ученикам"
             aria-pressed="false"
           >
             <svg id="icon-pause" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="6" y="4" width="4" height="16" rx="1" />
               <rect x="14" y="4" width="4" height="16" rx="1" />
             </svg>
-            <span id="btn-pause-label" class="hide-lg">Pause Kids</span>
+            <span id="btn-pause-label">Пауза детей</span>
           </button>
 
           <button
             id="btn-share"
             class="action-btn action-btn-primary teacher-only"
             type="button"
-            title="Create and share student link"
+            title="Создать и отправить ссылку ученику"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
             </svg>
-            <span class="hide-lg">Share</span>
-          </button>
-
-          <button
-            id="btn-clear"
-            class="icon-btn icon-btn-danger teacher-only"
-            type="button"
-            title="Clear entire board"
-            aria-label="Clear board"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-              <path d="M10 11v6M14 11v6" />
-            </svg>
+            <span class="hide-sm">Поделиться</span>
           </button>
 
           <button
             id="btn-toggle-gallery"
             class="action-btn action-btn-gallery"
             type="button"
-            title="Show or hide sticker gallery"
+            title="Показать или скрыть галерею стикеров"
             aria-expanded="true"
             aria-controls="gallery-panel"
           >
@@ -233,7 +161,7 @@
               <circle cx="8.5" cy="8.5" r="1.5" />
               <path d="M21 15l-5-5L5 21" />
             </svg>
-            <span class="hide-lg">Stickers</span>
+            <span class="hide-md">Стикеры</span>
           </button>
         </div>
       </header>
@@ -241,172 +169,390 @@
       <!-- Main Workspace -->
       <div class="workspace">
         <!-- Left Tools Panel -->
-        <aside id="tools-panel" class="tools-panel" aria-label="Drawing tools">
-          <div class="tools-section-head">Tools</div>
-          <div class="tools-grid" role="toolbar" aria-label="Tools">
-            <button class="tool-btn" type="button" data-tool="select" title="Select, move, resize & rotate (V)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 3l14 9-6.5 1.5L10 20 5 3z" />
+        <aside id="tools-panel" class="tools-panel" aria-label="Инструменты рисования">
+          <!-- Board File Menu above tools -->
+          <div class="tools-file-menu" role="toolbar" aria-label="Меню файлов доски">
+            <button
+              id="btn-new-board-black"
+              class="file-menu-btn teacher-only"
+              type="button"
+              title="Новый чёрный лист (очистить всё)"
+              aria-label="Новый чёрный лист"
+            >
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M5.5 3.5h10.2L21 8.8V23a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2z" fill="#111827" stroke="#334155" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M15.4 3.5V9H21" fill="#475569" stroke="#334155" stroke-width="1.5" stroke-linejoin="round" />
+                <path d="M10.2 11.4l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9z" fill="#fde047" />
+                <circle cx="15" cy="12" r="1.1" fill="#38bdf8" />
+                <circle cx="21" cy="21" r="5" fill="#10b981" stroke="#ffffff" stroke-width="1.6" />
+                <path d="M21 18.6v4.8M18.6 21h4.8" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
               </svg>
-              <span>Select</span>
             </button>
 
-            <button class="tool-btn" type="button" data-tool="pan" title="Pan board (H or Space)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.5-1.5a2 2 0 0 0-2.8 2.8l5.3 5.7A4 4 0 0 0 10 22h5a5 5 0 0 0 5-5v-5a2 2 0 0 0-2-2z" />
+            <button
+              id="btn-new-board-white"
+              class="file-menu-btn teacher-only"
+              type="button"
+              title="Новый белый лист (очистить всё)"
+              aria-label="Новый белый лист"
+            >
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M5.5 3.5h10.2L21 8.8V23a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2z" fill="#ffffff" stroke="#64748b" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M15.4 3.5V9H21" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round" />
+                <path d="M6.8 18.5c2.2-1.8 4.4 1.2 6.8-.4" fill="none" stroke="#93c5fd" stroke-width="1.7" stroke-linecap="round" />
+                <circle cx="9.8" cy="12.2" r="1.6" fill="#f59e0b" />
+                <circle cx="21" cy="21" r="5" fill="#0ea5e9" stroke="#ffffff" stroke-width="1.6" />
+                <path d="M21 18.6v4.8M18.6 21h4.8" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
               </svg>
-              <span>Pan</span>
             </button>
 
-            <button class="tool-btn is-active" type="button" data-tool="pen" title="Pen draw (P)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 19l7-7 3 3-7 7-3-3z" />
-                <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+            <button
+              id="btn-save-board"
+              class="file-menu-btn"
+              type="button"
+              title="Сохранить доску"
+              aria-label="Сохранить доску"
+            >
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M5 3.8h14.2l4.8 4.8V22.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2z" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.7" stroke-linejoin="round" />
+                <rect x="7.5" y="3.8" width="10.5" height="7" rx="1" fill="#e2e8f0" stroke="#1e3a8a" stroke-width="1.4" />
+                <rect x="13.8" y="5.4" width="2.4" height="3.8" rx="0.5" fill="#1e3a8a" />
+                <rect x="6.5" y="13.6" width="15" height="10.8" rx="1.4" fill="#ffffff" stroke="#1e3a8a" stroke-width="1.4" />
+                <rect x="6.5" y="13.6" width="15" height="3.2" rx="0.8" fill="#ef4444" />
+                <line x1="9.2" y1="19.2" x2="18.8" y2="19.2" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" />
+                <line x1="9.2" y1="22" x2="16.2" y2="22" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" />
               </svg>
-              <span>Pen</span>
             </button>
 
-            <button class="tool-btn" type="button" data-tool="eraser" title="Eraser (E)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 20H7L3 16a2 2 0 0 1 0-2.83l9.9-9.9a2 2 0 0 1 2.83 0l5 5a2 2 0 0 1 0 2.83L12 20" />
-                <path d="M9 9l6 6" />
+            <button
+              id="btn-load-board"
+              class="file-menu-btn"
+              type="button"
+              title="Загрузить сохранённую доску (этого ученика)"
+              aria-label="Загрузить сохранённую доску"
+            >
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M3.2 7.2A2.2 2.2 0 0 1 5.4 5h5.2l2.1 2.4h9.6a2 2 0 0 1 2 2v3.6H3.2z" fill="#f59e0b" stroke="#92400e" stroke-width="1.6" stroke-linejoin="round" />
+                <rect x="7.8" y="6.8" width="12.4" height="8.4" rx="1.4" fill="#ffffff" stroke="#64748b" stroke-width="1.3" />
+                <circle cx="11.4" cy="9.8" r="1.4" fill="#facc15" />
+                <path d="M8.6 14l3-2.6 2.2 1.8 2.4-2.2 3.2 3z" fill="#34d399" />
+                <path d="M2.5 11.8h23l-2.1 10.6a2.1 2.1 0 0 1-2.1 1.7H6.7a2.1 2.1 0 0 1-2.1-1.7z" fill="#fde047" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" />
+                <path d="M14 21.2v-5.6M11 18.2l3-3.1 3 3.1" stroke="#b45309" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
               </svg>
-              <span>Eraser</span>
             </button>
 
-            <button class="tool-btn" type="button" data-tool="line" title="Straight line (L)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <line x1="5" y1="19" x2="19" y2="5" />
-                <circle cx="5" cy="19" r="2" />
-                <circle cx="19" cy="5" r="2" />
+            <button
+              id="btn-export-jpg"
+              class="file-menu-btn"
+              type="button"
+              title="Сохранить как JPG"
+              aria-label="Сохранить доску как JPG"
+            >
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <rect x="3" y="4" width="19.5" height="15.8" rx="3" fill="#bae6fd" stroke="#1e40af" stroke-width="1.7" />
+                <circle cx="8.6" cy="9.2" r="2.2" fill="#facc15" stroke="#d97706" stroke-width="1" />
+                <path d="M4.2 18.8l5-5.2 3.6 3.4 3.4-3.6 5.1 5.4z" fill="#22c55e" stroke="#15803d" stroke-width="1.3" stroke-linejoin="round" />
+                <circle cx="21" cy="21" r="5.2" fill="#ec4899" stroke="#ffffff" stroke-width="1.6" />
+                <path d="M21 18.2v4.6M18.8 21.1L21 23.3l2.2-2.2" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
               </svg>
-              <span>Line</span>
-            </button>
-
-            <button class="tool-btn" type="button" data-tool="rect" title="Rectangle (R)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="4" y="5" width="16" height="14" rx="2.5" />
-              </svg>
-              <span>Rect</span>
-            </button>
-
-            <button class="tool-btn" type="button" data-tool="ellipse" title="Circle / Ellipse (O)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <ellipse cx="12" cy="12" rx="8.5" ry="7" />
-              </svg>
-              <span>Oval</span>
-            </button>
-
-            <button class="tool-btn" type="button" data-tool="fill" title="Fill bucket (G)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M19 11l-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11z" />
-                <path d="M5 2l5 5M2 13h15" />
-                <path d="M22 20a2 2 0 1 1-4 0c0-1.6 2-3.5 2-3.5s2 1.9 2 3.5z" />
-              </svg>
-              <span>Fill</span>
-            </button>
-
-            <button class="tool-btn" type="button" data-tool="text" title="Add text word (T)">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 7V4h16v3M9 20h6M12 4v16" />
-              </svg>
-              <span>Text</span>
             </button>
           </div>
 
+          <div class="tools-grid" role="toolbar" aria-label="Инструменты рисования">
+            <button class="tool-btn" type="button" data-tool="select" title="Выбрать, переместить, изменить размер и повернуть (V)" aria-label="Выбрать">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <rect x="3.5" y="3.5" width="15" height="15" rx="2.5" fill="none" stroke="#6366f1" stroke-width="1.7" stroke-dasharray="3.2 2.4" />
+                <rect x="2.2" y="2.2" width="3.2" height="3.2" rx="0.8" fill="#ffffff" stroke="#4f46e5" stroke-width="1.3" />
+                <rect x="16.8" y="2.2" width="3.2" height="3.2" rx="0.8" fill="#ffffff" stroke="#4f46e5" stroke-width="1.3" />
+                <rect x="2.2" y="16.8" width="3.2" height="3.2" rx="0.8" fill="#ffffff" stroke="#4f46e5" stroke-width="1.3" />
+                <path d="M11.8 10.6L24 17.5l-5 1.3 2.5 4.8a1.1 1.1 0 0 1-.5 1.5l-1.3.7a1.1 1.1 0 0 1-1.5-.5l-2.4-4.7-3.4 3.3a.8.8 0 0 1-1.36-.56l-.2-11.9a.8.8 0 0 1 .96-.84z" fill="#4f46e5" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
+                <path d="M11.8 10.6L24 17.5l-5 1.3 2.5 4.8a1.1 1.1 0 0 1-.5 1.5l-1.3.7a1.1 1.1 0 0 1-1.5-.5l-2.4-4.7-3.4 3.3a.8.8 0 0 1-1.36-.56l-.2-11.9a.8.8 0 0 1 .96-.84z" fill="none" stroke="#1e1b4b" stroke-width="1.3" stroke-linejoin="round" />
+              </svg>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="pan" title="Передвинуть доску (H или Пробел)" aria-label="Рука">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M10.2 13.4V7a1.55 1.55 0 0 1 3.1 0v5.6V5.2a1.55 1.55 0 0 1 3.1 0v7.4V6.6a1.55 1.55 0 0 1 3.1 0v6.6V9.6a1.5 1.5 0 0 1 3 0v8.2a6.4 6.4 0 0 1-6.4 6.4h-2.8a6 6 0 0 1-4.8-2.4L5 17a1.65 1.65 0 0 1 2.5-2.15l2.7 2.45z" fill="#fde68a" stroke="#9a3412" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M13.3 12.2v-2.4M16.4 12.2v-2.6M19.5 12.8v-2.2" stroke="#c2410c" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M12.2 18.8c1.5 1.1 4.2 1.1 5.6 0" fill="none" stroke="#ea580c" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+            </button>
+
+            <button class="tool-btn is-active" type="button" data-tool="pen" title="Кисть (P)" aria-label="Кисть">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M3.5 23.6c2.6-2 5.4 1.5 8.4-.5 2-1.2 3.4-1.5 5.6-.4" fill="none" stroke="#0ea5e9" stroke-width="2.6" stroke-linecap="round" />
+                <path d="M19.4 3.4a2.2 2.2 0 0 1 3.1 0l2.1 2.1a2.2 2.2 0 0 1 0 3.1L14.5 18.7l-5.2-5.2z" fill="#f97316" stroke="#9a3412" stroke-width="1.6" stroke-linejoin="round" />
+                <path d="M11.6 11.2l5.2 5.2-2.3 2.3-5.2-5.2z" fill="#cbd5e1" stroke="#475569" stroke-width="1.4" stroke-linejoin="round" />
+                <path d="M9.3 13.5l5.2 5.2c-1.8 2.6-4.6 4.4-8.8 4.4.4-4 1.4-7.2 3.6-9.6z" fill="#0284c7" stroke="#075985" stroke-width="1.5" stroke-linejoin="round" />
+                <path d="M7.6 20.6c.8-1.8 1.8-3.2 3.1-4.2" fill="none" stroke="#bae6fd" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="eraser" title="Ластик (E)" aria-label="Ластик">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <line x1="4" y1="23" x2="24" y2="23" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3 3.5" />
+                <path d="M16 4.2l7.4 7.4a2 2 0 0 1 0 2.8l-7.6 7.6H9L4.6 17.6a2 2 0 0 1 0-2.8l8.6-10.6a2 2 0 0 1 2.8 0z" fill="#f472b6" stroke="#831843" stroke-width="1.7" stroke-linejoin="round" />
+                <path d="M11.2 10.1l6.8 6.8-3.8 5.1H9L4.6 17.6a2 2 0 0 1 0-2.8z" fill="#38bdf8" stroke="#0c4a6e" stroke-width="1.6" stroke-linejoin="round" />
+                <path d="M15.4 7.6l4.6 4.6" stroke="#fbcfe8" stroke-width="2" stroke-linecap="round" />
+                <circle cx="21.5" cy="20.4" r="1.2" fill="#f472b6" />
+                <circle cx="24" cy="18.6" r="0.9" fill="#f9a8d4" />
+              </svg>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="line" title="Прямая линия (L)" aria-label="Линия">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M4.2 18.8L18.8 4.2l5 5L9.2 23.8z" fill="#fde047" stroke="#a16207" stroke-width="1.5" stroke-linejoin="round" />
+                <path d="M9.6 13.4l1.6 1.6M12.6 10.4l1.6 1.6M15.6 7.4l1.6 1.6" stroke="#a16207" stroke-width="1.3" stroke-linecap="round" />
+                <line x1="4.8" y1="22.8" x2="22.8" y2="4.8" stroke="#0284c7" stroke-width="3.4" stroke-linecap="round" />
+                <circle cx="5.2" cy="22.4" r="3.1" fill="#f97316" stroke="#ffffff" stroke-width="1.5" />
+                <circle cx="22.4" cy="5.2" r="3.1" fill="#ec4899" stroke="#ffffff" stroke-width="1.5" />
+              </svg>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="rect" title="Прямоугольник (R)" aria-label="Прямоугольник">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <rect x="4" y="6" width="20" height="16" rx="3.4" fill="#4ade80" stroke="#166534" stroke-width="2" />
+                <rect x="7" y="9" width="14" height="10" rx="1.6" fill="#bbf7d0" stroke="#15803d" stroke-width="1.2" />
+                <path d="M8.5 11.2h6.5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" />
+                <circle cx="4.5" cy="6.5" r="2" fill="#ffffff" stroke="#166534" stroke-width="1.3" />
+                <circle cx="23.5" cy="21.5" r="2" fill="#ffffff" stroke="#166534" stroke-width="1.3" />
+              </svg>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="ellipse" title="Круг / Овал (O)" aria-label="Овал">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <ellipse cx="14" cy="14" rx="10.4" ry="8.8" fill="#fb923c" stroke="#9a3412" stroke-width="2" />
+                <ellipse cx="14" cy="13.2" rx="7.8" ry="6.2" fill="#fdba74" />
+                <ellipse cx="10.4" cy="10.2" rx="3.2" ry="1.8" transform="rotate(-18 10.4 10.2)" fill="#ffffff" opacity="0.88" />
+                <circle cx="15.2" cy="8.8" r="1.1" fill="#ffffff" opacity="0.75" />
+              </svg>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="fill" title="Заливка (G)" aria-label="Заливка">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M7.6 8.2a4.2 4.2 0 0 1 6.2-3.6" fill="none" stroke="#4c1d95" stroke-width="1.9" stroke-linecap="round" />
+                <path d="M19.8 13.2L11.8 5.2 4.2 12.8a2.3 2.3 0 0 0 0 3.2l4.8 4.8a2.3 2.3 0 0 0 3.2 0l7.6-7.6z" fill="#e2e8f0" stroke="#475569" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M4.6 13.6h14.4l-6.8 6.8a2 2 0 0 1-2.8 0z" fill="#8b5cf6" />
+                <path d="M18.6 13.2c2.2 0 3.4 1.2 4.4 3.4 1 2.2 1.8 4.2 1.8 5.4a3.4 3.4 0 1 1-6.8 0c0-1.6 1.2-3.6 2-5.4-.5-1.2-1.2-2-2.4-2.2z" fill="#06b6d4" stroke="#0e7490" stroke-width="1.5" stroke-linejoin="round" />
+                <ellipse cx="20.6" cy="21.4" rx="1" ry="1.6" fill="#cffafe" />
+              </svg>
+            </button>
+
+            <button class="tool-btn" type="button" data-tool="text" title="Добавить текст (T)" aria-label="Текст">
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path d="M4.4 22.2L10.8 5.8h3.4l6.4 16.4h-3.6l-1.3-3.6H9.3l-1.3 3.6H4.4zm6-6.6h4.2l-2.1-6.1-2.1 6.1z" fill="#f59e0b" stroke="#92400e" stroke-width="1.6" stroke-linejoin="round" />
+                <line x1="23" y1="5.8" x2="23" y2="22.4" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" />
+                <line x1="20.6" y1="5.8" x2="25.4" y2="5.8" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" />
+                <line x1="20.6" y1="22.4" x2="25.4" y2="22.4" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Kaleidoscope (Animated Shapes) & Usual Stickers Gallery Buttons -->
+          <div class="tools-library-row" role="group" aria-label="Библиотеки стикеров и живых фигур">
+            <button
+              id="btn-kaleidoscope-tool"
+              class="tool-btn kaleidoscope-tool-btn"
+              type="button"
+              data-tool="stamp"
+              title="Живые фигуры — рисуй движущимися фигурами (K)"
+              aria-label="Живые фигуры"
+            >
+              <svg class="color-svg kaleidoscope-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <circle cx="14" cy="14" r="12.2" fill="#0f172a" stroke="#f59e0b" stroke-width="1.7" />
+                <g transform="translate(14 14)">
+                  <path d="M0 -1.5 L-3 -7.8 L0 -10.8 L3 -7.8 Z" fill="#ff0099" />
+                  <path d="M0 -1.5 L-3 -7.8 L0 -10.8 L3 -7.8 Z" fill="#ff8800" transform="rotate(60)" />
+                  <path d="M0 -1.5 L-3 -7.8 L0 -10.8 L3 -7.8 Z" fill="#ffd600" transform="rotate(120)" />
+                  <path d="M0 -1.5 L-3 -7.8 L0 -10.8 L3 -7.8 Z" fill="#00e676" transform="rotate(180)" />
+                  <path d="M0 -1.5 L-3 -7.8 L0 -10.8 L3 -7.8 Z" fill="#00d4ff" transform="rotate(240)" />
+                  <path d="M0 -1.5 L-3 -7.8 L0 -10.8 L3 -7.8 Z" fill="#a855f7" transform="rotate(300)" />
+                  <circle cx="0" cy="-6" r="1.25" fill="#ffffff" transform="rotate(30)" />
+                  <circle cx="0" cy="-6" r="1.25" fill="#ffffff" transform="rotate(90)" />
+                  <circle cx="0" cy="-6" r="1.25" fill="#ffffff" transform="rotate(150)" />
+                  <circle cx="0" cy="-6" r="1.25" fill="#ffffff" transform="rotate(210)" />
+                  <circle cx="0" cy="-6" r="1.25" fill="#ffffff" transform="rotate(270)" />
+                  <circle cx="0" cy="-6" r="1.25" fill="#ffffff" transform="rotate(330)" />
+                  <circle cx="0" cy="0" r="2.9" fill="#ffffff" />
+                  <circle cx="0" cy="0" r="1.4" fill="#ff0099" />
+                </g>
+              </svg>
+            </button>
+
+            <button
+              id="btn-open-gallery-tool"
+              class="library-switch-btn gallery-tool-btn"
+              type="button"
+              title="Открыть галерею стикеров и картинок"
+              aria-label="Открыть галерею стикеров"
+            >
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <rect x="3" y="5.5" width="18.5" height="15.5" rx="3" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.7" />
+                <circle cx="8.4" cy="10.4" r="2.1" fill="#facc15" stroke="#d97706" stroke-width="1" />
+                <path d="M4.2 19.8l4.8-5.2 3.3 3.3 3.2-3.6 4.8 5.5z" fill="#4ade80" stroke="#15803d" stroke-width="1.3" stroke-linejoin="round" />
+                <path d="M21.4 3.4l1.3 2.8 3.1.4-2.3 2.1.6 3-2.7-1.5-2.7 1.5.6-3-2.3-2.1 3.1-.4z" fill="#f472b6" stroke="#9d174d" stroke-width="1.2" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Undo & Redo directly below drawing tools -->
+          <div class="tools-history-row" role="group" aria-label="История">
+            <button
+              id="btn-undo"
+              class="history-btn"
+              type="button"
+              title="Отменить (Ctrl+Z)"
+              aria-label="Отменить"
+              disabled
+            >
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path
+                  d="M11.6 5.2L3.6 12.2l8 7v-4.2c5.4 0 8.8 1.6 11.4 5.8-.7-6.6-4.4-11.2-11.4-11.6V5.2z"
+                  fill="#38bdf8"
+                  stroke="#0369a1"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+                <path d="M10.2 8.2L6.2 12l4 3.5" fill="none" stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <button
+              id="btn-redo"
+              class="history-btn"
+              type="button"
+              title="Повторить (Ctrl+Y)"
+              aria-label="Повторить"
+              disabled
+            >
+              <svg class="color-svg" viewBox="0 0 28 28" aria-hidden="true">
+                <path
+                  d="M16.4 5.2l8 7-8 7v-4.2c-5.4 0-8.8 1.6-11.4 5.8.7-6.6 4.4-11.2 11.4-11.6V5.2z"
+                  fill="#34d399"
+                  stroke="#047857"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+                <path d="M17.8 8.2l4 3.8-4 3.5" fill="none" stroke="#d1fae5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Live Preview + Compact Colorful Icon Controls -->
+          <div class="panel-section" id="draw-controls-section">
+            <button
+              type="button"
+              class="brush-preview-box"
+              id="brush-preview-box"
+              title="Открыть палитру цветов, стилей и анимации"
+              aria-label="Предпросмотр линии — нажмите, чтобы открыть настройки стиля"
+              aria-haspopup="dialog"
+              aria-controls="style-studio-window"
+            >
+              <canvas
+                id="sidebar-preview-canvas"
+                class="sidebar-preview-canvas"
+                data-w="206"
+                data-h="44"
+              ></canvas>
+            </button>
+
+            <!-- Palette button to open Color, Style & Animation Studio -->
+            <div class="icon-controls-row" id="color-section" role="group" aria-label="Настройки цвета и стиля">
+              <button
+                id="btn-color-picker"
+                class="icon-picker-btn"
+                type="button"
+                title="Выбрать цвет, стиль и эффекты"
+                aria-label="Выбрать цвет, стиль и эффекты"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-controls="style-studio-window"
+              >
+                <svg class="color-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3a9 9 0 0 0 0 18h1.5a2.2 2.2 0 0 0 1.6-3.7 1.8 1.8 0 0 1 1.3-3h1.6a4 4 0 0 0 4-4C22 6 17.5 3 12 3z" fill="#fef3c7" stroke="#d97706" stroke-width="1.6" />
+                  <circle cx="8" cy="10.5" r="1.6" fill="#ff0000" />
+                  <circle cx="11.5" cy="7.5" r="1.6" fill="#ffd600" />
+                  <circle cx="16" cy="9" r="1.6" fill="#00b33c" />
+                  <circle cx="9.2" cy="14.8" r="1.6" fill="#0055ff" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Brush Size Scroll Bar with Live Circle Representation -->
+          <div class="panel-section" id="size-section">
+            <div class="size-slider-row">
+              <div class="size-circle-badge" id="size-circle-badge" title="Размер кисти">
+                <span class="size-circle-dot" id="size-circle-dot"></span>
+              </div>
+              <input
+                id="size-slider"
+                class="brush-size-slider"
+                type="range"
+                min="2"
+                max="64"
+                step="1"
+                value="6"
+                title="Размер кисти"
+                aria-label="Размер кисти"
+              />
+              <span id="size-readout" class="size-readout tabular-nums">6px</span>
+            </div>
+          </div>
+
+          <!-- Fill Bucket / Tile Picker -->
           <div class="panel-section is-hidden" id="fill-tile-section">
             <div class="section-label-row">
-              <span id="fill-tile-label">Fill Bucket</span>
-              <span id="fill-active-readout" class="tile-active-readout">Grass</span>
+              <span id="fill-tile-label">Заливка</span>
+              <span id="fill-active-readout" class="tile-active-readout">Трава</span>
             </div>
-            <div class="segmented-control" id="fill-mode-group" role="group" aria-label="Bucket fill type">
-              <button type="button" class="seg-btn is-active" data-fill-mode="tile">Tiles</button>
-              <button type="button" class="seg-btn" data-fill-mode="color">Solid Color</button>
+            <div class="segmented-control" id="fill-mode-group" role="group" aria-label="Тип заливки">
+              <button type="button" class="seg-btn is-active" data-fill-mode="tile">Текстуры</button>
+              <button type="button" class="seg-btn" data-fill-mode="color">Цвет</button>
             </div>
             <div id="tile-picker-body" class="tile-picker-body">
-              <div class="segmented-control tile-style-group" id="tile-style-group" role="tablist" aria-label="Tile art style">
-                <button type="button" class="seg-btn" data-tile-style="realistic" role="tab" aria-selected="false">Real</button>
-                <button type="button" class="seg-btn is-active" data-tile-style="cartoon" role="tab" aria-selected="true">Cartoon</button>
-                <button type="button" class="seg-btn" data-tile-style="minecraft" role="tab" aria-selected="false">Minecraft</button>
+              <div class="segmented-control tile-style-group" id="tile-style-group" role="tablist" aria-label="Стиль текстуры">
+                <button type="button" class="seg-btn" data-tile-style="realistic" role="tab" aria-selected="false">Реализм</button>
+                <button type="button" class="seg-btn is-active" data-tile-style="cartoon" role="tab" aria-selected="true">Мультяшный</button>
+                <button type="button" class="seg-btn" data-tile-style="minecraft" role="tab" aria-selected="false">Майнкрафт</button>
               </div>
-              <div id="tile-swatches" class="tile-grid" role="radiogroup" aria-label="Tile fill patterns"></div>
+              <div id="tile-swatches" class="tile-grid" role="radiogroup" aria-label="Текстуры заливки"></div>
               <div class="tile-scale-row" id="tile-scale-wrap">
-                <span class="tile-scale-caption">Tile Size</span>
-                <div class="segmented-control" id="tile-scale-group" role="group" aria-label="Tile size">
-                  <button type="button" class="seg-btn" data-tile-scale="0.65">Small</button>
-                  <button type="button" class="seg-btn is-active" data-tile-scale="1">Med</button>
-                  <button type="button" class="seg-btn" data-tile-scale="1.5">Large</button>
+                <span class="tile-scale-caption">Размер узора</span>
+                <div class="segmented-control" id="tile-scale-group" role="group" aria-label="Размер узора">
+                  <button type="button" class="seg-btn" data-tile-scale="0.65">Мал.</button>
+                  <button type="button" class="seg-btn is-active" data-tile-scale="1">Сред.</button>
+                  <button type="button" class="seg-btn" data-tile-scale="1.5">Бол.</button>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="panel-section" id="color-section">
-            <div class="section-label-row">
-              <span id="color-section-label">Colors</span>
-              <label class="custom-color-chip" title="Pick custom color">
-                <input id="input-custom-color" type="color" value="#1e293b" aria-label="Custom color picker" />
-                <span>Custom</span>
-              </label>
-            </div>
-            <div id="color-swatches" class="color-grid" role="radiogroup" aria-label="Color palette"></div>
-          </div>
-
-          <div class="panel-section" id="size-section">
-            <div class="section-label-row">
-              <span id="size-label">Brush Size</span>
-              <span id="size-readout" class="tabular-nums">6px</span>
-            </div>
-            <div class="brush-preview-box" id="brush-preview-box" aria-hidden="true">
-              <div class="brush-preview-stroke" id="brush-preview-stroke"></div>
-            </div>
-            <div id="size-presets" class="size-presets" role="group" aria-label="Size presets"></div>
-          </div>
-
-          <div class="panel-section" id="style-section">
-            <div class="section-label">Line Style</div>
-            <div class="segmented-control" id="line-style-group" role="group" aria-label="Line style">
-              <button type="button" class="seg-btn is-active" data-line-style="normal">Normal</button>
-              <button type="button" class="seg-btn" data-line-style="glow">Glow</button>
-              <button type="button" class="seg-btn" data-line-style="plastic">Plastic</button>
-            </div>
-          </div>
-
-          <div class="panel-section is-hidden" id="shape-fill-section">
-            <div class="section-label">Shape Fill</div>
-            <div class="segmented-control" id="shape-fill-group" role="group" aria-label="Shape fill mode">
-              <button type="button" class="seg-btn is-active" data-shape-fill="none">Outline</button>
-              <button type="button" class="seg-btn" data-shape-fill="tint">Soft</button>
-              <button type="button" class="seg-btn" data-shape-fill="solid">Solid</button>
-              <button type="button" class="seg-btn" data-shape-fill="tile">Tile</button>
-            </div>
-          </div>
-
           <div class="panel-section mobile-only-block">
-            <div class="section-label">Camera</div>
+            <div class="section-label">Камера</div>
             <div class="mobile-zoom-row">
               <button type="button" class="seg-btn" id="btn-mobile-zoom-out">-</button>
-              <button type="button" class="seg-btn" id="btn-mobile-zoom-fit">Fit</button>
+              <button type="button" class="seg-btn" id="btn-mobile-zoom-fit">Вместить</button>
               <button type="button" class="seg-btn" id="btn-mobile-zoom-in">+</button>
             </div>
           </div>
         </aside>
 
         <!-- Center Stage -->
-        <main class="stage-area" id="stage-area" aria-label="Collaborative drawing canvas">
+        <main class="stage-area" id="stage-area" aria-label="Совместный холст для рисования">
           <!-- Student paused banner -->
           <div id="paused-banner" class="paused-banner is-hidden" role="status" aria-live="polite">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="5" y="11" width="14" height="10" rx="2" />
               <path d="M8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
-            <span>Drawing is paused by your teacher. You can still zoom and look around.</span>
+            <span>Учитель поставил рисование на паузу. Вы всё ещё можете приближать и смотреть доску.</span>
           </div>
 
           <!-- Teacher indicator when student drawing is paused -->
           <div id="teacher-paused-notice" class="teacher-notice is-hidden" role="status">
-            <span>Students are paused &mdash; only you can draw right now.</span>
-            <button id="btn-resume-inline" type="button" class="inline-action">Resume Kids</button>
+            <span>Ученики на паузе &mdash; сейчас рисовать можете только вы.</span>
+            <button id="btn-resume-inline" type="button" class="inline-action">Разрешить детям</button>
           </div>
 
           <!-- Konva Canvas Container -->
@@ -419,112 +565,515 @@
               class="text-editor-input"
               rows="1"
               dir="auto"
-              placeholder="Type a word..."
+              placeholder="Введите слово..."
             ></textarea>
             <div class="text-editor-actions">
-              <button id="btn-text-commit" type="button" class="action-btn action-btn-primary">Done</button>
-              <button id="btn-text-cancel" type="button" class="action-btn">Cancel</button>
+              <button id="btn-text-commit" type="button" class="action-btn action-btn-primary">Готово</button>
+              <button id="btn-text-cancel" type="button" class="action-btn">Отмена</button>
             </div>
           </div>
 
           <!-- Floating selection bar -->
-          <div id="selection-bar" class="selection-bar is-hidden" role="toolbar" aria-label="Selected object actions">
+          <div id="selection-bar" class="selection-bar is-hidden" role="toolbar" aria-label="Действия с выбранным объектом">
             <div id="selection-anim-wrap" class="selection-anim-wrap is-hidden">
-              <div class="selection-group" id="selection-anim-group" role="group" aria-label="Sticker animation"></div>
+              <div class="selection-group" id="selection-anim-group" role="group" aria-label="Анимация стикера"></div>
               <div class="selection-sep" aria-hidden="true"></div>
             </div>
-            <div class="selection-group" role="group" aria-label="Layer">
-              <span class="selection-label">Layer</span>
-              <button type="button" class="sel-btn" data-layer-move="bg-stickers" title="Place behind drawings">Back</button>
-              <button type="button" class="sel-btn" data-layer-move="drawing" title="Drawing layer">Draw</button>
-              <button type="button" class="sel-btn" data-layer-move="fg-stickers" title="Place above drawings">Front</button>
+            <div class="selection-group" role="group" aria-label="Слой">
+              <span class="selection-label">Слой</span>
+              <button type="button" class="sel-btn" data-layer-move="bg-stickers" title="Поместить за рисунками">Фон</button>
+              <button type="button" class="sel-btn" data-layer-move="drawing" title="Слой рисунка">Рисунок</button>
+              <button type="button" class="sel-btn" data-layer-move="fg-stickers" title="Поместить поверх рисунков">Спереди</button>
             </div>
             <div class="selection-sep" aria-hidden="true"></div>
-            <div class="selection-group" role="group" aria-label="Order">
-              <button type="button" class="sel-btn" id="btn-sel-up" title="Bring forward">Up</button>
-              <button type="button" class="sel-btn" id="btn-sel-down" title="Send backward">Down</button>
-              <button type="button" class="sel-btn" id="btn-sel-dup" title="Duplicate">Copy</button>
-              <button type="button" class="sel-btn sel-btn-danger" id="btn-sel-delete" title="Delete (Del)">Delete</button>
+            <div class="selection-group" role="group" aria-label="Порядок">
+              <button type="button" class="sel-btn" id="btn-sel-up" title="На передний план">Выше</button>
+              <button type="button" class="sel-btn" id="btn-sel-down" title="На задний план">Ниже</button>
+              <button type="button" class="sel-btn" id="btn-sel-dup" title="Дублировать">Копия</button>
+              <button type="button" class="sel-btn sel-btn-danger" id="btn-sel-delete" title="Удалить (Del)">Удалить</button>
+            </div>
+          </div>
+
+          <!-- Board-Area Color, Line Style & Live Animation Studio Window -->
+          <div id="style-studio-backdrop" class="style-studio-backdrop is-hidden" aria-hidden="true">
+            <div
+              id="style-studio-window"
+              class="style-studio-window"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Палитра цветов, стилей линий и анимации"
+            >
+              <!-- Combined Live Preview Header -->
+              <div class="studio-header">
+                <div class="studio-hero-preview" title="Живой предпросмотр выбранного цвета, стиля линии и анимации">
+                  <canvas id="studio-hero-canvas" class="studio-hero-canvas" data-w="360" data-h="52"></canvas>
+                </div>
+                <button
+                  id="btn-close-style-studio"
+                  class="studio-close-btn"
+                  type="button"
+                  title="Готово (Esc)"
+                  aria-label="Закрыть окно стилей"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 13l4 4L19 7" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="studio-body">
+                <!-- Area 1: Defined Vivid Colors + Custom Color right beside them -->
+                <section class="studio-area" id="studio-color-area" aria-label="Цвета">
+                  <div class="studio-color-strip">
+                    <div id="color-swatches" class="studio-color-grid" role="radiogroup" aria-label="Палитра цветов"></div>
+                    <label
+                      class="studio-custom-color-btn"
+                      title="Выбрать свой цвет"
+                      aria-label="Выбрать свой цвет"
+                    >
+                      <input id="input-studio-custom-color" type="color" value="#000000" aria-label="Свой цвет" />
+                      <svg class="color-svg" viewBox="0 0 24 24" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="customWheelGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#ff0000" />
+                            <stop offset="28%" stop-color="#ff9900" />
+                            <stop offset="56%" stop-color="#00c853" />
+                            <stop offset="80%" stop-color="#0066ff" />
+                            <stop offset="100%" stop-color="#ff0099" />
+                          </linearGradient>
+                        </defs>
+                        <circle cx="12" cy="12" r="9.5" fill="url(#customWheelGrad)" stroke="#ffffff" stroke-width="1.2" />
+                        <circle cx="12" cy="12" r="3.6" fill="#ffffff" />
+                        <path d="M12 10.1v3.8M10.1 12h3.8" stroke="#000000" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                    </label>
+                  </div>
+                </section>
+
+                <!-- Area 2: Line Style by real visual example -->
+                <section class="studio-area" id="studio-line-style-area" aria-label="Стиль линии">
+                  <div class="studio-example-grid studio-cols-3" id="line-style-group" role="radiogroup" aria-label="Стиль линии">
+                    <button
+                      type="button"
+                      class="studio-example-card is-active"
+                      data-line-style="normal"
+                      role="radio"
+                      aria-checked="true"
+                      title="Обычная гладкая линия"
+                      aria-label="Обычная гладкая линия"
+                    >
+                      <canvas class="studio-sample-canvas" data-line-style-canvas="normal" data-w="148" data-h="46"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-line-style="glow"
+                      role="radio"
+                      aria-checked="false"
+                      title="Неоновая светящаяся линия"
+                      aria-label="Неоновая светящаяся линия"
+                    >
+                      <canvas class="studio-sample-canvas" data-line-style-canvas="glow" data-w="148" data-h="46"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-line-style="plastic"
+                      role="radio"
+                      aria-checked="false"
+                      title="Глянцевая 3D пластиковая линия"
+                      aria-label="Глянцевая 3D пластиковая линия"
+                    >
+                      <canvas class="studio-sample-canvas" data-line-style-canvas="plastic" data-w="148" data-h="46"></canvas>
+                    </button>
+                  </div>
+                </section>
+
+                <!-- Area 3: Real Live Animated Examples (zero descriptive text — tooltips only) -->
+                <section class="studio-area" id="studio-anim-area" aria-label="Эффекты анимации">
+                  <div class="studio-example-grid studio-cols-anim" id="draw-anim-grid" role="radiogroup" aria-label="Анимация рисунка">
+                    <button
+                      type="button"
+                      class="studio-example-card is-active"
+                      data-draw-anim="none"
+                      role="radio"
+                      aria-checked="true"
+                      title="Без анимации"
+                      aria-label="Без анимации"
+                    >
+                      <canvas class="studio-sample-canvas" data-anim-canvas="none" data-w="112" data-h="44"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-draw-anim="rainbow"
+                      role="radio"
+                      aria-checked="false"
+                      title="Плавная смена цветов радуги"
+                      aria-label="Плавная смена цветов радуги"
+                    >
+                      <canvas class="studio-sample-canvas" data-anim-canvas="rainbow" data-w="112" data-h="44"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-draw-anim="fade"
+                      role="radio"
+                      aria-checked="false"
+                      title="Плавный переход между двумя цветами"
+                      aria-label="Плавный переход между двумя цветами"
+                    >
+                      <canvas class="studio-sample-canvas" data-anim-canvas="fade" data-w="112" data-h="44"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-draw-anim="blink"
+                      role="radio"
+                      aria-checked="false"
+                      title="Мигание и пульсация"
+                      aria-label="Мигание и пульсация"
+                    >
+                      <canvas class="studio-sample-canvas" data-anim-canvas="blink" data-w="112" data-h="44"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-draw-anim="flow"
+                      role="radio"
+                      aria-checked="false"
+                      title="Бегущие неоновые огни вдоль линии"
+                      aria-label="Бегущие неоновые огни вдоль линии"
+                    >
+                      <canvas class="studio-sample-canvas" data-anim-canvas="flow" data-w="112" data-h="44"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-draw-anim="sparkle"
+                      role="radio"
+                      aria-checked="false"
+                      title="Искрящееся сияние"
+                      aria-label="Искрящееся сияние"
+                    >
+                      <canvas class="studio-sample-canvas" data-anim-canvas="sparkle" data-w="112" data-h="44"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-draw-anim="wiggle"
+                      role="radio"
+                      aria-checked="false"
+                      title="Живое дрожание линии"
+                      aria-label="Живое дрожание линии"
+                    >
+                      <canvas class="studio-sample-canvas" data-anim-canvas="wiggle" data-w="112" data-h="44"></canvas>
+                    </button>
+                  </div>
+
+                  <!-- Optional Controls Row inside Animation Area: 2nd Color (Fade) & Speed (icon-only, tooltips only) -->
+                  <div class="studio-anim-extras" id="studio-anim-extras">
+                    <div class="studio-extra-group is-hidden" id="draw-anim-color2-row" role="group" aria-label="Второй цвет перехода">
+                      <div class="draw-anim-color2-swatches" id="draw-anim-color2-swatches" role="radiogroup" aria-label="Варианты второго цвета"></div>
+                      <label class="popover-mini-color-btn" title="Свой второй цвет" aria-label="Выбрать свой второй цвет">
+                        <input id="input-draw-anim-color2" type="color" value="#ff0099" aria-label="Второй цвет" />
+                        <svg class="color-svg" viewBox="0 0 24 24" aria-hidden="true">
+                          <circle cx="12" cy="12" r="9" fill="url(#customWheelGrad)" />
+                          <circle cx="12" cy="12" r="3.5" fill="#ffffff" />
+                        </svg>
+                      </label>
+                    </div>
+
+                    <div class="studio-extra-group is-hidden" id="draw-anim-speed-row">
+                      <div class="studio-speed-group" id="draw-anim-speed-group" role="group" aria-label="Скорость анимации">
+                        <button type="button" class="popover-icon-btn popover-icon-btn-sm" data-draw-anim-speed="slow" title="Медленно" aria-label="Медленно">
+                          <svg class="color-svg" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M9.5 6.5L15 12l-5.5 5.5" fill="none" stroke="#00bcd4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                        <button type="button" class="popover-icon-btn popover-icon-btn-sm is-active" data-draw-anim-speed="normal" title="Нормально" aria-label="Нормально">
+                          <svg class="color-svg" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M6.5 6.5L12 12l-5.5 5.5M13 6.5L18.5 12 13 17.5" fill="none" stroke="#7b00ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                        <button type="button" class="popover-icon-btn popover-icon-btn-sm" data-draw-anim-speed="fast" title="Быстро" aria-label="Быстро">
+                          <svg class="color-svg" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M13 3L5.5 13h5.8L10.5 21l8-10.5h-5.8z" fill="#ff9900" stroke="#ff6a00" stroke-width="1.3" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Area 4: Shape Fill by live example (shown only for Rect / Oval) -->
+                <section class="studio-area is-hidden" id="studio-shape-fill-area" aria-label="Заливка фигуры">
+                  <div class="studio-example-grid studio-cols-4" id="shape-fill-group" role="radiogroup" aria-label="Режим заливки фигуры">
+                    <button
+                      type="button"
+                      class="studio-example-card is-active"
+                      data-shape-fill="none"
+                      role="radio"
+                      aria-checked="true"
+                      title="Только контур"
+                      aria-label="Только контур"
+                    >
+                      <canvas class="studio-sample-canvas" data-shape-fill-canvas="none" data-w="104" data-h="42"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-shape-fill="tint"
+                      role="radio"
+                      aria-checked="false"
+                      title="Полупрозрачная заливка"
+                      aria-label="Полупрозрачная заливка"
+                    >
+                      <canvas class="studio-sample-canvas" data-shape-fill-canvas="tint" data-w="104" data-h="42"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-shape-fill="solid"
+                      role="radio"
+                      aria-checked="false"
+                      title="Сплошная заливка цветом"
+                      aria-label="Сплошная заливка цветом"
+                    >
+                      <canvas class="studio-sample-canvas" data-shape-fill-canvas="solid" data-w="104" data-h="42"></canvas>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="studio-example-card"
+                      data-shape-fill="tile"
+                      role="radio"
+                      aria-checked="false"
+                      title="Заливка узором"
+                      aria-label="Заливка узором"
+                    >
+                      <canvas class="studio-sample-canvas" data-shape-fill-canvas="tile" data-w="104" data-h="42"></canvas>
+                    </button>
+                  </div>
+                </section>
+              </div>
             </div>
           </div>
         </main>
 
-        <!-- Right Sticker Gallery Panel -->
-        <aside id="gallery-panel" class="gallery-panel" aria-label="Picture stickers gallery">
-          <div id="gallery-resize-handle" class="gallery-resize-handle" title="Drag to resize gallery" aria-hidden="true"></div>
+        <!-- Right Sticker Gallery & Animated Shapes Library Panel -->
+        <aside id="gallery-panel" class="gallery-panel" aria-label="Библиотека стикеров и живых фигур">
+          <div id="gallery-resize-handle" class="gallery-resize-handle" title="Потяните, чтобы изменить ширину панели" aria-hidden="true"></div>
 
-          <div class="gallery-header">
-            <div class="gallery-title-row">
-              <h2 class="gallery-title">Picture Stickers</h2>
-              <span id="gallery-count" class="gallery-count tabular-nums">0 items</span>
-              <button
-                id="btn-close-gallery"
-                class="icon-btn icon-btn-sm"
-                type="button"
-                aria-label="Collapse sticker gallery"
-                title="Collapse gallery"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M18 6L6 18M6 6l12 12" />
+          <!-- View 1: Picture Stickers Gallery -->
+          <div id="sticker-gallery-view" class="gallery-view-pane">
+            <div class="gallery-header">
+              <div class="gallery-title-row">
+                <h2 class="gallery-title">Стикеры</h2>
+                <span id="gallery-count" class="gallery-count tabular-nums">0 шт.</span>
+                <button
+                  id="btn-close-gallery"
+                  class="icon-btn icon-btn-sm"
+                  type="button"
+                  aria-label="Свернуть галерею стикеров"
+                  title="Свернуть галерею"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M18 6L6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="gallery-search-wrap">
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.35-4.35" />
                 </svg>
-              </button>
-            </div>
-
-            <div class="gallery-search-wrap">
-              <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="M21 21l-4.35-4.35" />
-              </svg>
-              <input
-                id="gallery-search"
-                class="gallery-search"
-                type="search"
-                dir="auto"
-                autocomplete="off"
-                placeholder="Search English, Русский, עברית..."
-                aria-label="Search stickers by name or category"
-              />
-            </div>
-
-            <div id="gallery-style-tabs" class="style-tabs" role="tablist" aria-label="Sticker art styles"></div>
-
-            <div id="gallery-categories" class="category-bar" role="group" aria-label="Filter by category"></div>
-
-            <div class="gallery-controls">
-              <label class="sticker-size-control">
-                <span>Sticker Size <strong id="sticker-size-readout" class="tabular-nums">180px</strong></span>
                 <input
-                  id="sticker-size-slider"
-                  type="range"
-                  min="80"
-                  max="360"
-                  step="10"
-                  value="180"
-                  aria-label="New sticker size"
+                  id="gallery-search"
+                  class="gallery-search"
+                  type="search"
+                  dir="auto"
+                  autocomplete="off"
+                  placeholder="Поиск: Русский, English, עברית..."
+                  aria-label="Поиск стикеров по названию или категории"
                 />
-              </label>
+              </div>
 
-              <div class="sticker-layer-control">
-                <span class="control-caption">Layer</span>
-                <div class="segmented-control" id="sticker-layer-group" role="group" aria-label="New sticker layer">
-                  <button type="button" class="seg-btn is-active" data-sticker-layer="fg-stickers">Front</button>
-                  <button type="button" class="seg-btn" data-sticker-layer="bg-stickers">Back</button>
+              <div id="gallery-style-tabs" class="style-tabs" role="tablist" aria-label="Стили стикеров"></div>
+
+              <div id="gallery-categories" class="category-bar" role="group" aria-label="Фильтр по категориям"></div>
+
+              <div class="gallery-controls">
+                <label class="sticker-size-control">
+                  <span>Размер стикера <strong id="sticker-size-readout" class="tabular-nums">180px</strong></span>
+                  <input
+                    id="sticker-size-slider"
+                    type="range"
+                    min="80"
+                    max="360"
+                    step="10"
+                    value="180"
+                    aria-label="Размер нового стикера"
+                  />
+                </label>
+
+                <div class="sticker-layer-control">
+                  <span class="control-caption">Слой</span>
+                  <div class="segmented-control" id="sticker-layer-group" role="group" aria-label="Слой нового стикера">
+                    <button type="button" class="seg-btn is-active" data-sticker-layer="fg-stickers">Спереди</button>
+                    <button type="button" class="seg-btn" data-sticker-layer="bg-stickers">Фон</button>
+                  </div>
                 </div>
               </div>
             </div>
+
+            <div id="gallery-grid-wrap" class="gallery-grid-wrap">
+              <div id="gallery-grid" class="gallery-grid" role="list"></div>
+              <div id="gallery-sentinel" class="gallery-sentinel" aria-hidden="true"></div>
+              <div id="gallery-empty" class="gallery-empty is-hidden"></div>
+            </div>
+
+            <div id="gallery-footer-note" class="gallery-footer-note is-hidden">
+              Активен базовый набор &middot; Добавьте свой каталог в <code>dist/assets/drawing/</code>, чтобы загрузить свою библиотеку.
+            </div>
           </div>
 
-          <div id="gallery-grid-wrap" class="gallery-grid-wrap">
-            <div id="gallery-grid" class="gallery-grid" role="list"></div>
-            <div id="gallery-sentinel" class="gallery-sentinel" aria-hidden="true"></div>
-            <div id="gallery-empty" class="gallery-empty is-hidden"></div>
-          </div>
+          <!-- View 2: Animated Shapes Stamp Library (activated by Kaleidoscope button) -->
+          <div id="stamp-library-view" class="gallery-view-pane is-hidden">
+            <div class="gallery-header stamp-library-header">
+              <div class="gallery-title-row">
+                <span class="stamp-header-emblem" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10.5" fill="#0f172a" />
+                    <g transform="translate(12 12)">
+                      <path d="M0 -1 L-2.1 -6.4 L0 -8.8 L2.1 -6.4 Z" fill="#ff0099" />
+                      <path d="M0 -1 L-2.1 -6.4 L0 -8.8 L2.1 -6.4 Z" fill="#ff9900" transform="rotate(60)" />
+                      <path d="M0 -1 L-2.1 -6.4 L0 -8.8 L2.1 -6.4 Z" fill="#ffd600" transform="rotate(120)" />
+                      <path d="M0 -1 L-2.1 -6.4 L0 -8.8 L2.1 -6.4 Z" fill="#00e676" transform="rotate(180)" />
+                      <path d="M0 -1 L-2.1 -6.4 L0 -8.8 L2.1 -6.4 Z" fill="#00d4ff" transform="rotate(240)" />
+                      <path d="M0 -1 L-2.1 -6.4 L0 -8.8 L2.1 -6.4 Z" fill="#a855f7" transform="rotate(300)" />
+                      <circle cx="0" cy="0" r="2" fill="#ffffff" />
+                    </g>
+                  </svg>
+                </span>
+                <h2 class="gallery-title">Живые фигуры</h2>
+                <button
+                  id="btn-switch-to-stickers"
+                  class="gallery-switch-btn"
+                  type="button"
+                  title="Перейти к галерее стикеров"
+                >
+                  Стикеры
+                </button>
+                <button
+                  id="btn-close-stamp-library"
+                  class="icon-btn icon-btn-sm"
+                  type="button"
+                  aria-label="Свернуть панель живых фигур"
+                  title="Свернуть панель"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M18 6L6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
 
-          <div id="gallery-footer-note" class="gallery-footer-note is-hidden">
-            Starter pack active &middot; Drop your catalog in <code>dist/assets/drawing/</code> to load your custom library.
+              <div class="stamp-library-controls">
+                <div class="stamp-size-row" title="Размер фигуры">
+                  <svg class="stamp-size-icon" viewBox="0 0 28 16" aria-hidden="true">
+                    <circle cx="4.5" cy="8" r="2.6" fill="#94a3b8" />
+                    <circle cx="12.5" cy="8" r="4.1" fill="#6366f1" />
+                    <circle cx="22" cy="8" r="5.6" fill="#2563eb" />
+                  </svg>
+                  <input
+                    id="stamp-size-slider"
+                    class="stamp-size-slider"
+                    type="range"
+                    min="20"
+                    max="220"
+                    step="4"
+                    value="56"
+                    title="Размер фигуры"
+                    aria-label="Размер живой фигуры"
+                  />
+                  <strong id="stamp-size-readout" class="stamp-size-readout tabular-nums">56px</strong>
+                </div>
+
+                <div class="stamp-gap-group" id="stamp-gap-group" role="group" aria-label="Расстояние между фигурами">
+                  <button
+                    type="button"
+                    class="stamp-gap-btn"
+                    data-stamp-gap="0.52"
+                    title="Близко друг к другу (отлично для огня, лавы, воды и травы)"
+                    aria-label="Близко друг к другу"
+                  >
+                    <svg class="stamp-gap-svg" viewBox="0 0 48 16" aria-hidden="true">
+                      <circle cx="11" cy="8" r="4.6" fill="#f97316" />
+                      <circle cx="19.5" cy="8" r="4.6" fill="#ec4899" />
+                      <circle cx="28" cy="8" r="4.6" fill="#8b5cf6" />
+                      <circle cx="36.5" cy="8" r="4.6" fill="#06b6d4" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="stamp-gap-btn is-active"
+                    data-stamp-gap="0.95"
+                    title="Среднее расстояние"
+                    aria-label="Среднее расстояние"
+                  >
+                    <svg class="stamp-gap-svg" viewBox="0 0 48 16" aria-hidden="true">
+                      <circle cx="10" cy="8" r="4.3" fill="#2563eb" />
+                      <circle cx="24" cy="8" r="4.3" fill="#0ea5e9" />
+                      <circle cx="38" cy="8" r="4.3" fill="#10b981" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="stamp-gap-btn"
+                    data-stamp-gap="1.55"
+                    title="Далеко друг от друга"
+                    aria-label="Далеко друг от друга"
+                  >
+                    <svg class="stamp-gap-svg" viewBox="0 0 48 16" aria-hidden="true">
+                      <circle cx="9.5" cy="8" r="4.3" fill="#8b5cf6" />
+                      <line x1="17" y1="8" x2="31" y2="8" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="2.5 3.5" />
+                      <circle cx="38.5" cy="8" r="4.3" fill="#ec4899" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="stamp-library-wrap">
+              <div id="stamp-library-grid" class="stamp-library-grid" role="radiogroup" aria-label="Живые фигуры"></div>
+            </div>
+
+            <div class="gallery-footer-note">
+              Ведите по доске как кистью, чтобы рисовать живыми фигурами &middot; Выбирайте цвет в палитре!
+            </div>
           </div>
         </aside>
       </div>
+    </div>
+
+    <!-- Floating Actual-Size Brush Preview Bubble (shown while sliding size) -->
+    <div id="brush-size-float" class="brush-size-float is-hidden" aria-hidden="true">
+      <div class="brush-size-float-stage">
+        <span id="brush-size-float-circle" class="brush-size-float-circle"></span>
+        <span id="brush-size-float-text" class="brush-size-float-text is-hidden">Аа</span>
+      </div>
+      <span id="brush-size-float-readout" class="brush-size-float-readout tabular-nums">6px</span>
     </div>
 
     <!-- Mobile Backdrop -->
@@ -539,14 +1088,14 @@
     <div id="modal-share" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-share-title">
       <div class="modal-card">
         <div class="modal-header">
-          <h2 id="modal-share-title">Share Student Board</h2>
-          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-share" aria-label="Close">
+          <h2 id="modal-share-title">Поделиться доской ученика</h2>
+          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-share" aria-label="Закрыть">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
           </button>
         </div>
         <div class="modal-body">
           <p class="modal-desc">
-            Create a link for your student to join board <strong id="share-room-name">maya</strong>. Both of you will draw and place stickers together in real time.
+            Создайте ссылку для ученика, чтобы подключиться к доске <strong id="share-room-name">maya</strong>. Вы сможете рисовать и добавлять стикеры вместе в реальном времени.
           </p>
 
           <div class="create-link-row">
@@ -554,21 +1103,21 @@
               id="input-link-label"
               class="text-input"
               type="text"
-              placeholder="Optional label (e.g. Lesson 3)"
+              placeholder="Название (например, Урок 3)"
               maxlength="48"
             />
             <button id="btn-generate-link" type="button" class="action-btn action-btn-primary">
-              Create Link
+              Создать ссылку
             </button>
           </div>
 
           <div id="links-list" class="links-list"></div>
 
           <div class="quick-student-box">
-            <span class="quick-label">Direct student URL (no token):</span>
+            <span class="quick-label">Прямая ссылка для ученика (без токена):</span>
             <div class="quick-url-row">
               <input id="direct-student-url" class="url-input" type="text" readonly />
-              <button id="btn-copy-direct-student" type="button" class="action-btn">Copy</button>
+              <button id="btn-copy-direct-student" type="button" class="action-btn">Копировать</button>
             </div>
           </div>
         </div>
@@ -579,51 +1128,103 @@
     <div id="modal-session" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-session-title">
       <div class="modal-card modal-card-sm">
         <div class="modal-header">
-          <h2 id="modal-session-title">Switch Student Session</h2>
-          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-session" aria-label="Close">
+          <h2 id="modal-session-title">Переключить доску ученика</h2>
+          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-session" aria-label="Закрыть">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
           </button>
         </div>
         <div class="modal-body">
           <form id="form-session-switch" class="session-form">
-            <label for="input-session-name" class="field-label">Student board name</label>
+            <label for="input-session-name" class="field-label">Имя доски ученика</label>
             <div class="create-link-row">
               <input
                 id="input-session-name"
                 class="text-input"
                 type="text"
-                placeholder="e.g. maya, noa, daniel"
+                placeholder="например: maya, noa, daniel"
                 maxlength="48"
                 required
               />
-              <button type="submit" class="action-btn action-btn-primary">Open</button>
+              <button type="submit" class="action-btn action-btn-primary">Открыть</button>
             </div>
           </form>
           <div id="saved-rooms-wrap" class="saved-rooms-wrap is-hidden">
-            <div class="field-label">Saved boards</div>
+            <div class="field-label">Сохранённые доски</div>
             <div id="saved-rooms-list" class="saved-rooms-list"></div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Clear Confirmation Modal -->
+    <!-- New Board Confirmation Modal -->
     <div id="modal-clear" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-clear-title">
       <div class="modal-card modal-card-sm">
         <div class="modal-header">
-          <h2 id="modal-clear-title">Clear Entire Board?</h2>
-          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-clear" aria-label="Close">
+          <h2 id="modal-clear-title">Начать новый лист?</h2>
+          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-clear" aria-label="Закрыть">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
           </button>
         </div>
         <div class="modal-body">
           <p class="modal-desc">
-            This removes all drawings and stickers for everyone in this session.
+            Текущий холст будет очищен. Сначала сохраните доску, если хотите оставить этот рисунок.
           </p>
           <div class="modal-footer-actions">
-            <button type="button" class="action-btn" data-close-modal="modal-clear">Cancel</button>
-            <button id="btn-confirm-clear" type="button" class="action-btn action-btn-danger">Clear Board</button>
+            <button type="button" class="action-btn" data-close-modal="modal-clear">Отмена</button>
+            <button id="btn-confirm-clear" type="button" class="action-btn action-btn-primary">Новый лист</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Save Current Board Modal -->
+    <div id="modal-save" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-save-title">
+      <div class="modal-card modal-card-sm">
+        <div class="modal-header">
+          <h2 id="modal-save-title">Сохранить доску</h2>
+          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-save" aria-label="Закрыть">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="save-preview-frame">
+            <img id="save-preview-img" class="save-preview-img" alt="Предпросмотр доски" />
+          </div>
+          <form id="form-save-board" class="session-form">
+            <label for="input-save-name" class="field-label">
+              Название сохранения для <strong id="save-student-name">maya</strong>
+            </label>
+            <input
+              id="input-save-name"
+              class="text-input"
+              type="text"
+              placeholder="например: Животные Урок 2"
+              maxlength="64"
+              required
+            />
+            <div class="modal-footer-actions">
+              <button type="button" class="action-btn" data-close-modal="modal-save">Отмена</button>
+              <button id="btn-confirm-save" type="submit" class="action-btn action-btn-primary">Сохранить</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Load Student Saves Modal -->
+    <div id="modal-load" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-load-title">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h2 id="modal-load-title">Сохранённые доски &mdash; <span id="load-student-name">maya</span></h2>
+          <button type="button" class="icon-btn icon-btn-sm" data-close-modal="modal-load" aria-label="Закрыть">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-desc">
+            Показаны сохранённые рисунки только для <strong id="load-student-desc-name">maya</strong>. Загрузка заменит текущий холст у всех в этой сессии.
+          </p>
+          <div id="saves-list" class="saves-grid"></div>
         </div>
       </div>
     </div>

@@ -14,6 +14,19 @@ import {
   buildTiledMaskCanvas,
   onRealisticTilesReady,
 } from './tiles.js';
+import {
+  isAnimatedDrawingObj,
+  enhanceNodeForDrawingAnimation,
+  resetDrawingAnimEntry,
+  applyDrawingAnimFrame,
+  normalizeDrawAnim,
+  normalizeDrawAnimSpeed,
+} from './draw-animations.js';
+import {
+  drawAnimatedStampTrail,
+  normalizeStampId,
+  STAMP_FRAME_COUNT,
+} from './animated-stamps.js';
 
 const BOARD_WIDTH = 1600;
 const BOARD_HEIGHT = 1000;
@@ -94,11 +107,11 @@ export class DrawingBoard {
 
     this.boardWidth = BOARD_WIDTH;
     this.boardHeight = BOARD_HEIGHT;
-    this.backgroundColor = '#ffffff';
+    this.backgroundColor = '#000000';
 
     // Tool configuration
     this.tool = 'pen';
-    this.color = '#1e293b';
+    this.color = '#ffffff';
     this.brushSize = 6;
     this.eraserSize = 26;
     this.textSize = 36;
@@ -108,6 +121,12 @@ export class DrawingBoard {
     this.fillTile = 'grass';
     this.fillTileStyle = 'cartoon'; // 'realistic' | 'cartoon' | 'minecraft'
     this.fillTileScale = 1;
+    this.drawAnim = 'none'; // 'none' | 'rainbow' | 'fade' | 'blink' | 'flow' | 'sparkle' | 'wiggle'
+    this.drawAnimColor2 = '#ff0099';
+    this.drawAnimSpeed = 'normal'; // 'slow' | 'normal' | 'fast'
+    this.stampId = 'fire';
+    this.stampSize = 56;
+    this.stampGap = 0.95;
 
     // Local interaction state (isolated from remote patches)
     this.spacePanning = false;
@@ -118,10 +137,14 @@ export class DrawingBoard {
     this.lastPinchCenter = null;
 
     this.isDrawing = false;
+    this.isErasingAnimated = false;
+    this.hoveredEraseId = null;
     this.draftType = null;
     this.draftPoints = [];
     this.draftStart = null;
     this.draftNode = null;
+    this.draftStampCarry = 0;
+    this.draftLastPointer = null;
 
     this.selectedId = null;
     this.pendingDragId = null;
@@ -139,10 +162,21 @@ export class DrawingBoard {
 
     // Rendered Konva nodes keyed by object id
     this.nodesById = new Map();
+    this.animatedDrawingEntries = new Map();
     this.imageCache = new Map();
     this.animationsPlaying = true;
     this.animElapsedSec = 0;
+    this.drawAnimAccumMs = 0;
+    this.animTickCount = 0;
     this.animLoop = null;
+    this.handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        this.animLoop?.stop();
+      } else {
+        this.ensureAnimLoopRunning();
+      }
+    };
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     this.initStage();
     this.initAnimationLoop();
@@ -157,7 +191,8 @@ export class DrawingBoard {
 
   refreshRealisticTileNodes(updatedTileIds) {
     const updatedSet = new Set(updatedTileIds || []);
-    let touched = false;
+    let touchedStatic = false;
+    let touchedAnim = false;
     for (const [id, node] of this.nodesById.entries()) {
       const tileId = node.getAttr('fillTileId');
       const tileStyle = node.getAttr('fillTileStyle');
@@ -181,14 +216,48 @@ export class DrawingBoard {
           });
           node.setAttr('tiledCompositeCanvas', composite);
           node.image(composite);
-          touched = true;
+          touchedStatic = true;
         }
+      } else if (node.getLayer() === this.animDrawingLayer) {
+        touchedAnim = true;
       } else {
-        touched = true;
+        touchedStatic = true;
       }
     }
-    if (touched) {
+    if (touchedStatic) {
       this.drawingLayer.batchDraw();
+    }
+    if (touchedAnim) {
+      this.animDrawingLayer.batchDraw();
+    }
+  }
+
+  hasAnyActiveAnimations() {
+    if (this.animatedDrawingEntries.size > 0) return true;
+    for (const [id] of this.nodesById.entries()) {
+      const obj = this.sync.state.objects[id];
+      if (
+        obj &&
+        obj.type === 'sticker' &&
+        obj.data?.animation &&
+        obj.data.animation !== 'none' &&
+        this.selectedId !== id
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  ensureAnimLoopRunning() {
+    if (
+      this.animationsPlaying &&
+      document.visibilityState !== 'hidden' &&
+      this.hasAnyActiveAnimations()
+    ) {
+      if (this.animLoop && !this.animLoop.isRunning()) {
+        this.animLoop.start();
+      }
     }
   }
 
@@ -196,25 +265,40 @@ export class DrawingBoard {
     const Konva = window.Konva;
     this.animLoop = new Konva.Animation((frame) => {
       if (!frame) return;
-      const dt = Math.min(frame.timeDiff, 50) / 1000;
+      if (document.visibilityState === 'hidden') {
+        this.animLoop.stop();
+        return;
+      }
+
+      const rawDiff = Math.min(frame.timeDiff, 50);
+      const dt = rawDiff / 1000;
       if (this.animationsPlaying) {
         this.animElapsedSec += dt;
+        this.drawAnimAccumMs += rawDiff;
+        this.animTickCount = (this.animTickCount + 1) | 0;
       }
 
       let anyBgChanged = false;
       let anyFgChanged = false;
+      let anyAnimDrawChanged = false;
+      let hasAnimatedSticker = false;
 
       for (const [id, node] of this.nodesById.entries()) {
         const obj = this.sync.state.objects[id];
         if (!obj || obj.type !== 'sticker') continue;
-        const isDragging =
-          this.activeTransformId === id || this.pendingDragId === id;
+        const isFrozen =
+          this.selectedId === id ||
+          this.activeTransformId === id ||
+          this.pendingDragId === id;
+        if (!isFrozen && obj.data?.animation && obj.data.animation !== 'none') {
+          hasAnimatedSticker = true;
+        }
         const changed = applyNodeAnimationFrame(
           node,
           obj,
           this.animElapsedSec,
           this.animationsPlaying,
-          isDragging,
+          isFrozen,
         );
         if (changed) {
           if (obj.layer === 'bg-stickers') anyBgChanged = true;
@@ -222,32 +306,84 @@ export class DrawingBoard {
         }
       }
 
+      const animDrawCount = this.animatedDrawingEntries.size;
+      if (animDrawCount > 0) {
+        // Animated stamp trails use pure GPU drawImage blits: run at true locked 60fps
+        // (dropping cleanly to locked 1:2 30fps only on very heavy boards >50 trails).
+        const stepStamps =
+          !this.animationsPlaying ||
+          animDrawCount <= 50 ||
+          (this.animTickCount & 1) === 0;
+        // Styled stroke/text animations (glow/rainbow/wiggle) step at ~30fps normally, ~24fps on heavy boards.
+        const minStepMs = animDrawCount > 40 ? 42 : 30;
+        const stepOther =
+          !this.animationsPlaying || this.drawAnimAccumMs >= minStepMs;
+        if (stepOther && this.animationsPlaying) {
+          this.drawAnimAccumMs = 0;
+        }
+        if (stepStamps || stepOther) {
+          for (const [id, entry] of this.animatedDrawingEntries.entries()) {
+            const isStampEntry = entry.anim === 'stampTrail';
+            if (isStampEntry ? !stepStamps : !stepOther) continue;
+            const obj = this.sync.state.objects[id];
+            if (!obj || entry.rootNode.isDestroyed?.()) {
+              this.animatedDrawingEntries.delete(id);
+              continue;
+            }
+            const isDragging =
+              this.activeTransformId === id || this.pendingDragId === id;
+            const changed = applyDrawingAnimFrame(
+              entry,
+              obj,
+              this.animElapsedSec,
+              this.animationsPlaying,
+              isDragging,
+            );
+            if (changed) {
+              const layer = entry.rootNode.getLayer();
+              if (layer === this.animDrawingLayer) anyAnimDrawChanged = true;
+              else if (layer === this.fgLayer) anyFgChanged = true;
+              else if (layer === this.bgLayer) anyBgChanged = true;
+            }
+          }
+        }
+      }
+
       if (anyBgChanged) this.bgLayer.batchDraw();
+      if (anyAnimDrawChanged) this.animDrawingLayer.batchDraw();
       if (anyFgChanged) this.fgLayer.batchDraw();
 
-      // When paused and all nodes have reset, stop the RAF loop cleanly so 0% CPU is used
-      if (!this.animationsPlaying && !anyBgChanged && !anyFgChanged) {
+      // Stop RAF loop cleanly when paused or when nothing is animated (0% idle CPU)
+      if (
+        (!this.animationsPlaying &&
+          !anyBgChanged &&
+          !anyFgChanged &&
+          !anyAnimDrawChanged) ||
+        (!hasAnimatedSticker && this.animatedDrawingEntries.size === 0)
+      ) {
         this.animLoop.stop();
       }
     });
-    this.animLoop.start();
   }
 
   setAnimationsPlaying(playing) {
     this.animationsPlaying = Boolean(playing);
     if (this.animationsPlaying) {
-      if (this.animLoop && !this.animLoop.isRunning()) {
-        this.animLoop.start();
-      }
+      this.drawAnimAccumMs = 999;
+      this.ensureAnimLoopRunning();
     } else {
-      // Immediately reset every animated sticker to neutral rest pose and stop loop
+      // Immediately reset every animated sticker and animated drawing to rest state
       for (const node of this.nodesById.values()) {
         if (node.getAttr('animPart')) {
           resetNodeAnimationPose(node);
           node.getAttr('animPart').setAttr('isDirtyAnim', false);
         }
       }
+      for (const [id, entry] of this.animatedDrawingEntries.entries()) {
+        resetDrawingAnimEntry(entry, this.sync.state.objects[id]);
+      }
       this.bgLayer.batchDraw();
+      this.animDrawingLayer.batchDraw();
       this.fgLayer.batchDraw();
       this.animLoop?.stop();
     }
@@ -274,11 +410,11 @@ export class DrawingBoard {
       height: this.boardHeight,
       fill: this.backgroundColor,
       cornerRadius: 8,
-      shadowColor: 'rgba(15, 23, 42, 0.14)',
+      shadowColor: 'rgba(15, 23, 42, 0.22)',
       shadowBlur: 24,
       shadowOffsetY: 6,
-      stroke: '#cbd5e1',
-      strokeWidth: 1,
+      stroke: this.backgroundColor.toLowerCase() === '#000000' ? '#334155' : '#cbd5e1',
+      strokeWidth: 1.5,
       name: 'board-paper',
     });
     this.paperLayer.add(this.paperRect);
@@ -291,8 +427,16 @@ export class DrawingBoard {
       clipHeight: this.boardHeight,
     });
 
-    // 3. Drawing strokes/shapes/fills/eraser layer
+    // 3. Static drawing strokes/shapes/fills/eraser layer
     this.drawingLayer = new Konva.Layer({
+      clipX: 0,
+      clipY: 0,
+      clipWidth: this.boardWidth,
+      clipHeight: this.boardHeight,
+    });
+
+    // 3b. Dedicated animated drawings layer (isolated so static strokes never repaint)
+    this.animDrawingLayer = new Konva.Layer({
       clipX: 0,
       clipY: 0,
       clipWidth: this.boardWidth,
@@ -349,6 +493,16 @@ export class DrawingBoard {
             animPart.setAttr('isDirtyAnim', false);
             selNode.getLayer()?.batchDraw();
           }
+          const drawMeta = selNode.getAttr?.('drawAnimMeta');
+          if (drawMeta && drawMeta.anim === 'wiggle') {
+            const selObj = this.sync.state.objects[this.selectedId];
+            selNode.offsetX(0);
+            selNode.offsetY(0);
+            if (selObj?.transform) {
+              selNode.rotation(selObj.transform.rotation || 0);
+            }
+            selNode.getLayer()?.batchDraw();
+          }
         }
       }
     });
@@ -360,12 +514,22 @@ export class DrawingBoard {
         this.openTextEditorForExisting(this.selectedId);
       }
     });
-    this.overlayLayer.add(this.draftGroup, this.transformer);
+    this.eraseHoverBox = new Konva.Rect({
+      visible: false,
+      listening: false,
+      stroke: '#ef4444',
+      strokeWidth: 2,
+      dash: [6, 4],
+      fill: 'rgba(239, 68, 68, 0.08)',
+      cornerRadius: 6,
+    });
+    this.overlayLayer.add(this.draftGroup, this.eraseHoverBox, this.transformer);
 
     this.stage.add(
       this.paperLayer,
       this.bgLayer,
       this.drawingLayer,
+      this.animDrawingLayer,
       this.fgLayer,
       this.overlayLayer,
     );
@@ -375,6 +539,13 @@ export class DrawingBoard {
     if (layerName === 'bg-stickers') return this.bgLayer;
     if (layerName === 'fg-stickers') return this.fgLayer;
     return this.drawingLayer;
+  }
+
+  getTargetLayerForObject(obj) {
+    if (obj && obj.layer === 'drawing' && isAnimatedDrawingObj(obj)) {
+      return this.animDrawingLayer;
+    }
+    return this.getLayerNode(obj?.layer);
   }
 
   observeResize() {
@@ -395,6 +566,7 @@ export class DrawingBoard {
   // ============================================
   setTool(nextTool) {
     this.cancelDraft();
+    this.clearEraseHover();
     this.tool = nextTool;
     if (nextTool !== 'select') {
       this.selectObject(null);
@@ -448,10 +620,145 @@ export class DrawingBoard {
     }
   }
 
+  setDrawAnim(anim) {
+    this.drawAnim = normalizeDrawAnim(anim);
+  }
+
+  setDrawAnimColor2(hex) {
+    if (hex) {
+      this.drawAnimColor2 = hex;
+    }
+  }
+
+  setDrawAnimSpeed(speed) {
+    this.drawAnimSpeed = normalizeDrawAnimSpeed(speed);
+  }
+
+  setStampId(stampId) {
+    this.stampId = normalizeStampId(stampId);
+  }
+
+  setStampSize(px) {
+    const n = Number(px);
+    if (Number.isFinite(n)) {
+      this.stampSize = clamp(Math.round(n), 20, 220);
+    }
+  }
+
+  setStampGap(gap) {
+    const n = Number(gap);
+    if (Number.isFinite(n)) {
+      this.stampGap = clamp(n, 0.4, 2.0);
+    }
+  }
+
+  getActiveDrawAnimStyle() {
+    if (!this.drawAnim || this.drawAnim === 'none') return {};
+    const extra = {
+      drawAnim: this.drawAnim,
+      drawAnimSpeed: this.drawAnimSpeed,
+    };
+    if (this.drawAnim === 'fade') {
+      extra.drawAnimColor2 = this.drawAnimColor2;
+    }
+    return extra;
+  }
+
   setSpacePanning(active) {
     if (this.spacePanning === active) return;
     this.spacePanning = active;
+    if (active) this.clearEraseHover();
     this.updateNodeInteractivity();
+    this.updateCursor();
+  }
+
+  clearEraseHover() {
+    if (!this.hoveredEraseId && !this.eraseHoverBox?.visible()) return;
+    this.hoveredEraseId = null;
+    if (this.eraseHoverBox?.visible()) {
+      this.eraseHoverBox.visible(false);
+      this.overlayLayer.batchDraw();
+    }
+    this.updateCursor();
+  }
+
+  resolveAnimatedDrawingId(shape) {
+    let cur = shape;
+    while (cur && cur !== this.stage) {
+      const id = cur.id?.();
+      if (id && this.animatedDrawingEntries.has(id)) {
+        return id;
+      }
+      cur = cur.getParent?.();
+    }
+    return null;
+  }
+
+  findAnimatedDrawingAtPointer(pointer) {
+    if (!pointer || this.animatedDrawingEntries.size === 0) return null;
+    const layers = [this.fgLayer, this.animDrawingLayer, this.bgLayer];
+    const probe = (pt) => {
+      for (const layer of layers) {
+        const hit = layer.getIntersection(pt);
+        if (hit) {
+          const id = this.resolveAnimatedDrawingId(hit);
+          if (id) return id;
+        }
+      }
+      return null;
+    };
+
+    const direct = probe(pointer);
+    if (direct) return direct;
+
+    const r = clamp(this.eraserSize * this.getZoom() * 0.42, 6, 28);
+    return (
+      probe({x: pointer.x - r, y: pointer.y}) ||
+      probe({x: pointer.x + r, y: pointer.y}) ||
+      probe({x: pointer.x, y: pointer.y - r}) ||
+      probe({x: pointer.x, y: pointer.y + r})
+    );
+  }
+
+  updateEraseHover(pointer) {
+    if (
+      this.tool !== 'eraser' ||
+      !this.sync.canEdit() ||
+      this.spacePanning ||
+      this.isPanning ||
+      this.isDrawing
+    ) {
+      this.clearEraseHover();
+      return;
+    }
+
+    const hitId = this.findAnimatedDrawingAtPointer(pointer);
+    if (!hitId) {
+      this.clearEraseHover();
+      return;
+    }
+
+    const node = this.nodesById.get(hitId);
+    if (!node || node.isDestroyed?.()) {
+      this.clearEraseHover();
+      return;
+    }
+
+    const box = node.getClientRect({relativeTo: this.stage});
+    const zoom = Math.max(0.25, this.getZoom());
+    const pad = 6 / zoom;
+    const sw = 2 / zoom;
+    this.eraseHoverBox.setAttrs({
+      x: box.x - pad,
+      y: box.y - pad,
+      width: Math.max(12, box.width + pad * 2),
+      height: Math.max(12, box.height + pad * 2),
+      strokeWidth: sw,
+      dash: [6 / zoom, 4 / zoom],
+      visible: true,
+    });
+    this.hoveredEraseId = hitId;
+    this.overlayLayer.batchDraw();
     this.updateCursor();
   }
 
@@ -469,6 +776,10 @@ export class DrawingBoard {
       el.style.cursor = 'not-allowed';
       return;
     }
+    if (this.tool === 'eraser' && this.hoveredEraseId) {
+      el.style.cursor = 'pointer';
+      return;
+    }
     if (this.tool === 'select') {
       el.style.cursor = 'default';
     } else if (this.tool === 'text') {
@@ -481,6 +792,8 @@ export class DrawingBoard {
   updateNodeInteractivity() {
     const canEdit = this.sync.canEdit();
     const canSelect = this.tool === 'select' && canEdit && !this.spacePanning;
+    const canEraseAnim =
+      this.tool === 'eraser' && canEdit && !this.spacePanning;
     for (const [id, node] of this.nodesById.entries()) {
       const obj = this.sync.state.objects[id];
       const selectable =
@@ -490,7 +803,8 @@ export class DrawingBoard {
         (this.tool === 'fill' &&
           canEdit &&
           Boolean(obj) &&
-          (obj.type === 'rect' || obj.type === 'ellipse'));
+          (obj.type === 'rect' || obj.type === 'ellipse')) ||
+        (canEraseAnim && this.animatedDrawingEntries.has(id));
 
       // Avoid interrupting an active drag unless editing permission was revoked
       if (id !== this.activeTransformId || !canEdit) {
@@ -617,8 +931,10 @@ export class DrawingBoard {
     for (const [id, node] of Array.from(this.nodesById.entries())) {
       if (!incomingIds.has(id)) {
         if (this.selectedId === id) this.selectObject(null);
+        if (this.hoveredEraseId === id) this.clearEraseHover();
         node.destroy();
         this.nodesById.delete(id);
+        this.animatedDrawingEntries.delete(id);
       }
     }
 
@@ -633,6 +949,7 @@ export class DrawingBoard {
     this.reorderAllLayers();
     this.updateNodeInteractivity();
     this.updateCursor();
+    this.ensureAnimLoopRunning();
   }
 
   applyRemotePatch({upserts = [], deletes = [], settings = null}) {
@@ -644,11 +961,15 @@ export class DrawingBoard {
       if (this.selectedId === id) {
         this.selectObject(null);
       }
+      if (this.hoveredEraseId === id) {
+        this.clearEraseHover();
+      }
       const node = this.nodesById.get(id);
       if (node) {
         node.destroy();
         this.nodesById.delete(id);
       }
+      this.animatedDrawingEntries.delete(id);
     }
 
     let touchedLayers = false;
@@ -693,7 +1014,7 @@ export class DrawingBoard {
 
   tryPatchNodeTransformInPlace(node, obj) {
     if (!node || node.isDestroyed?.()) return false;
-    const targetLayer = this.getLayerNode(obj.layer);
+    const targetLayer = this.getTargetLayerForObject(obj);
     if (node.getLayer() !== targetLayer) return false;
     if (node.getAttr('objType') !== obj.type) return false;
 
@@ -716,6 +1037,9 @@ export class DrawingBoard {
     if (settings.backgroundColor) {
       this.backgroundColor = settings.backgroundColor;
       this.paperRect.fill(this.backgroundColor);
+      this.paperRect.stroke(
+        this.backgroundColor.toLowerCase() === '#000000' ? '#334155' : '#cbd5e1',
+      );
       this.paperLayer.batchDraw();
     }
     if (typeof settings.animationsPlaying === 'boolean') {
@@ -731,8 +1055,12 @@ export class DrawingBoard {
   }
 
   reorderAllLayers() {
-    for (const layerName of ['bg-stickers', 'drawing', 'fg-stickers']) {
-      const layer = this.getLayerNode(layerName);
+    for (const layer of [
+      this.bgLayer,
+      this.drawingLayer,
+      this.animDrawingLayer,
+      this.fgLayer,
+    ]) {
       const list = [];
       for (const [id, node] of this.nodesById.entries()) {
         if (node.getLayer() === layer) {
@@ -749,12 +1077,13 @@ export class DrawingBoard {
   }
 
   upsertNode(obj, redraw = true) {
-    const targetLayer = this.getLayerNode(obj.layer);
+    const targetLayer = this.getTargetLayerForObject(obj);
     const existing = this.nodesById.get(obj.id);
     if (existing) {
       existing.destroy();
       this.nodesById.delete(obj.id);
     }
+    this.animatedDrawingEntries.delete(obj.id);
 
     const node = this.createKonvaNode(obj);
     if (!node) return null;
@@ -769,6 +1098,13 @@ export class DrawingBoard {
 
     targetLayer.add(node);
     this.nodesById.set(obj.id, node);
+
+    const drawAnimMeta = node.getAttr('drawAnimMeta');
+    if (drawAnimMeta) {
+      this.animatedDrawingEntries.set(obj.id, drawAnimMeta);
+      this.drawAnimAccumMs = 999;
+      this.ensureAnimLoopRunning();
+    }
 
     if (redraw) {
       this.reorderAllLayers();
@@ -842,19 +1178,96 @@ export class DrawingBoard {
 
     if (obj.type === 'stroke') {
       const points = Array.isArray(data.points) ? data.points : [];
-      node = this.createStyledShapeNode(
-        Konva,
-        (extra) =>
-          new Konva.Line({
+      const shapeFactory = (extra) =>
+        new Konva.Line({
+          points,
+          tension: 0.4,
+          lineCap: 'round',
+          lineJoin: 'round',
+          hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+          ...extra,
+        });
+      node = this.createStyledShapeNode(Konva, shapeFactory, style);
+      if (isAnimatedDrawingObj(obj)) {
+        ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
+      }
+    } else if (obj.type === 'animStampTrail') {
+      const points = Array.isArray(data.points) ? data.points : [];
+      const stampId = normalizeStampId(data.stampId);
+      const stampSize = clamp(Number(data.size) || 56, 16, 240);
+      const stampColor = style.color || style.stroke || '#000000';
+      const half = stampSize / 2;
+      const hitRadius = Math.max(12, stampSize * 0.45);
+
+      let minX = 0;
+      let minY = 0;
+      let maxX = 0;
+      let maxY = 0;
+      if (points.length >= 2) {
+        minX = Infinity;
+        minY = Infinity;
+        maxX = -Infinity;
+        maxY = -Infinity;
+        for (let i = 0; i < points.length; i += 2) {
+          const px = points[i];
+          const py = points[i + 1];
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+      }
+
+      const shape = new Konva.Shape({
+        sceneFunc(context, s) {
+          const rawIdx = s.getAttr('stampFrameIdx');
+          const frameIdx = typeof rawIdx === 'number' ? rawIdx : -1;
+          drawAnimatedStampTrail(context._context, {
+            stampId,
+            color: stampColor,
+            size: stampSize,
             points,
-            tension: 0.4,
-            lineCap: 'round',
-            lineJoin: 'round',
-            hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
-            ...extra,
-          }),
-        style,
-      );
+            frameIndex: frameIdx,
+          });
+        },
+        hitFunc(context, s) {
+          context.beginPath();
+          for (let i = 0; i < points.length; i += 2) {
+            const px = points[i];
+            const py = points[i + 1];
+            context.moveTo(px + hitRadius, py);
+            context.arc(px, py, hitRadius, 0, Math.PI * 2);
+          }
+          context.fillStrokeShape(s);
+        },
+        perfectDrawEnabled: false,
+      });
+
+      shape.getSelfRect = () => ({
+        x: minX - half,
+        y: minY - half,
+        width: Math.max(stampSize, maxX - minX + stampSize),
+        height: Math.max(stampSize, maxY - minY + stampSize),
+      });
+
+      // Deterministic phase offset per stroke id so separate trails shimmer naturally
+      let hash = 0;
+      const idStr = String(obj.id || '');
+      for (let i = 0; i < idStr.length; i++) {
+        hash = ((hash << 5) - hash + idStr.charCodeAt(i)) | 0;
+      }
+      shape.setAttr('stampFrameIdx', this.animationsPlaying ? 0 : -1);
+      shape.setAttr('drawAnimMeta', {
+        id: obj.id,
+        type: 'animStampTrail',
+        anim: 'stampTrail',
+        speedMul: 1,
+        phaseDeg: Math.abs(hash) % 360,
+        rootNode: shape,
+        lastStampFrame: -1,
+        isDirty: false,
+      });
+      node = shape;
     } else if (obj.type === 'eraser') {
       node = new Konva.Line({
         points: Array.isArray(data.points) ? data.points : [],
@@ -868,18 +1281,18 @@ export class DrawingBoard {
       });
     } else if (obj.type === 'line') {
       const points = Array.isArray(data.points) ? data.points : [0, 0, 100, 0];
-      node = this.createStyledShapeNode(
-        Konva,
-        (extra) =>
-          new Konva.Line({
-            points,
-            lineCap: 'round',
-            lineJoin: 'round',
-            hitStrokeWidth: Math.max(18, (style.strokeWidth || 6) + 12),
-            ...extra,
-          }),
-        style,
-      );
+      const shapeFactory = (extra) =>
+        new Konva.Line({
+          points,
+          lineCap: 'round',
+          lineJoin: 'round',
+          hitStrokeWidth: Math.max(18, (style.strokeWidth || 6) + 12),
+          ...extra,
+        });
+      node = this.createStyledShapeNode(Konva, shapeFactory, style);
+      if (isAnimatedDrawingObj(obj)) {
+        ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
+      }
     } else if (obj.type === 'rect') {
       const width = Number(data.width) || 100;
       const height = Number(data.height) || 80;
@@ -899,19 +1312,19 @@ export class DrawingBoard {
                 ? style.fill
                 : 'rgba(0,0,0,0)',
           };
-      node = this.createStyledShapeNode(
-        Konva,
-        (extra) =>
-          new Konva.Rect({
-            width,
-            height,
-            cornerRadius: 6,
-            ...fillAttrs,
-            hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
-            ...extra,
-          }),
-        style,
-      );
+      const shapeFactory = (extra) =>
+        new Konva.Rect({
+          width,
+          height,
+          cornerRadius: 6,
+          ...fillAttrs,
+          hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+          ...extra,
+        });
+      node = this.createStyledShapeNode(Konva, shapeFactory, style);
+      if (isAnimatedDrawingObj(obj)) {
+        ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
+      }
       if (tileMeta) {
         node.setAttr('fillTileId', tileMeta.id);
         node.setAttr('fillTileStyle', tileStyle);
@@ -936,18 +1349,18 @@ export class DrawingBoard {
                 ? style.fill
                 : 'rgba(0,0,0,0)',
           };
-      node = this.createStyledShapeNode(
-        Konva,
-        (extra) =>
-          new Konva.Ellipse({
-            radiusX,
-            radiusY,
-            ...fillAttrs,
-            hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
-            ...extra,
-          }),
-        style,
-      );
+      const shapeFactory = (extra) =>
+        new Konva.Ellipse({
+          radiusX,
+          radiusY,
+          ...fillAttrs,
+          hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+          ...extra,
+        });
+      node = this.createStyledShapeNode(Konva, shapeFactory, style);
+      if (isAnimatedDrawingObj(obj)) {
+        ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
+      }
       if (tileMeta) {
         node.setAttr('fillTileId', tileMeta.id);
         node.setAttr('fillTileStyle', tileStyle);
@@ -962,6 +1375,9 @@ export class DrawingBoard {
         fill: style.fill || '#0f172a',
         padding: 4,
       });
+      if (isAnimatedDrawingObj(obj)) {
+        ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, null));
+      }
     } else if (obj.type === 'sticker') {
       const width = Number(data.width) || 180;
       const height = Number(data.height) || 180;
@@ -1115,6 +1531,18 @@ export class DrawingBoard {
   }
 
   absorbAnimationOffset(node) {
+    const drawMeta = node?.getAttr?.('drawAnimMeta');
+    if (drawMeta && drawMeta.anim === 'wiggle') {
+      const obj = this.sync.state.objects[drawMeta.id];
+      node.offsetX(0);
+      node.offsetY(0);
+      if (obj?.transform) {
+        node.rotation(obj.transform.rotation || 0);
+      }
+      drawMeta.lastWiggleStep = -1;
+      node.getLayer()?.batchDraw();
+    }
+
     const animPart = node?.getAttr?.('animPart');
     if (!animPart) return;
     const baseX = animPart.getAttr('baseCenterX') ?? 0;
@@ -1177,7 +1605,14 @@ export class DrawingBoard {
     node.on('dragstart transformstart', () => {
       if (!this.sync.canEdit()) return;
       this.activeTransformId = objId;
+      const drawMeta = node.getAttr?.('drawAnimMeta');
       const current = this.sync.state.objects[objId];
+      if (drawMeta && drawMeta.anim === 'wiggle' && current?.transform) {
+        node.offsetX(0);
+        node.offsetY(0);
+        node.rotation(current.transform.rotation || 0);
+        drawMeta.lastWiggleStep = -1;
+      }
       this.transformBeforeSnapshot = current ? deepClone(current) : null;
     });
 
@@ -1320,7 +1755,7 @@ export class DrawingBoard {
 
       // Check edit permission (teacher always ok; student blocked when paused)
       if (!this.sync.canEdit()) {
-        this.onToast?.('Drawing is paused by your teacher');
+        this.onToast?.('Рисование приостановлено учителем');
         return;
       }
 
@@ -1345,9 +1780,21 @@ export class DrawingBoard {
         return;
       }
 
+      if (this.tool === 'eraser') {
+        const hitId = this.findAnimatedDrawingAtPointer(pointer);
+        if (hitId) {
+          this.clearEraseHover();
+          this.deleteObject(hitId);
+          this.isErasingAnimated = true;
+          return;
+        }
+        this.startDraft('eraser', boardPt);
+        return;
+      }
+
       if (
         this.tool === 'pen' ||
-        this.tool === 'eraser' ||
+        this.tool === 'stamp' ||
         this.tool === 'line' ||
         this.tool === 'rect' ||
         this.tool === 'ellipse'
@@ -1370,14 +1817,38 @@ export class DrawingBoard {
         return;
       }
 
+      if (this.isErasingAnimated) {
+        const hitId = this.findAnimatedDrawingAtPointer(pointer);
+        if (hitId) {
+          this.deleteObject(hitId);
+        }
+        return;
+      }
+
       if (this.isDrawing) {
+        if (this.draftType === 'eraser') {
+          const hitId = this.findAnimatedDrawingAtPointer(pointer);
+          if (hitId) {
+            this.deleteObject(hitId);
+          }
+        }
         const boardPt = this.screenToBoard(pointer.x, pointer.y);
         this.updateDraft(boardPt);
+        return;
       }
+
+      if (this.tool === 'eraser') {
+        this.updateEraseHover(pointer);
+      }
+    });
+
+    this.stage.on('mouseleave', () => {
+      this.clearEraseHover();
     });
 
     const endInteraction = () => {
       this.pendingDragId = null;
+      this.isErasingAnimated = false;
       if (this.isPanning) {
         this.isPanning = false;
         this.panStartPointer = null;
@@ -1386,6 +1857,10 @@ export class DrawingBoard {
       }
       if (this.isDrawing) {
         this.finishDraft();
+      }
+      if (this.tool === 'eraser') {
+        const ptr = this.stage.getPointerPosition();
+        if (ptr) this.updateEraseHover(ptr);
       }
     };
 
@@ -1424,6 +1899,35 @@ export class DrawingBoard {
           lineStyle: this.lineStyle,
         },
       );
+      this.draftGroup.add(this.draftNode);
+      this.overlayLayer.batchDraw();
+    } else if (tool === 'stamp') {
+      const rx = Math.round(pt.x * 10) / 10;
+      const ry = Math.round(pt.y * 10) / 10;
+      this.draftPoints = [rx, ry];
+      this.draftStampCarry = 0;
+      this.draftLastPointer = {x: pt.x, y: pt.y};
+      const stampId = this.stampId;
+      const stampColor = this.color;
+      const stampSize = this.stampSize;
+      const self = this;
+      this.draftNode = new Konva.Shape({
+        listening: false,
+        perfectDrawEnabled: false,
+        sceneFunc(context) {
+          const frameIndex = self.animationsPlaying
+            ? Math.floor(performance.now() * 0.06) % STAMP_FRAME_COUNT
+            : -1;
+          drawAnimatedStampTrail(context._context, {
+            stampId,
+            color: stampColor,
+            size: stampSize,
+            points: self.draftPoints,
+            frameIndex,
+            previewCycle: true,
+          });
+        },
+      });
       this.draftGroup.add(this.draftNode);
       this.overlayLayer.batchDraw();
     } else if (tool === 'eraser') {
@@ -1549,6 +2053,40 @@ export class DrawingBoard {
       } else {
         this.overlayLayer.batchDraw();
       }
+    } else if (this.draftType === 'stamp') {
+      const prev = this.draftLastPointer || {
+        x: this.draftPoints[this.draftPoints.length - 2],
+        y: this.draftPoints[this.draftPoints.length - 1],
+      };
+      const dx = pt.x - prev.x;
+      const dy = pt.y - prev.y;
+      const segDist = Math.hypot(dx, dy);
+      if (segDist < 1) return;
+
+      const stepPx = Math.max(10, this.stampSize * this.stampGap);
+      let remaining = segDist + this.draftStampCarry;
+      let cursor = stepPx - this.draftStampCarry;
+      let added = false;
+      const MAX_STAMPS_PER_STROKE = 420;
+
+      while (remaining >= stepPx && this.draftPoints.length < MAX_STAMPS_PER_STROKE * 2) {
+        const ratio = clamp(cursor / segDist, 0, 1);
+        const sx = prev.x + dx * ratio;
+        const sy = prev.y + dy * ratio;
+        this.draftPoints.push(
+          Math.round(sx * 10) / 10,
+          Math.round(sy * 10) / 10,
+        );
+        remaining -= stepPx;
+        cursor += stepPx;
+        added = true;
+      }
+
+      this.draftStampCarry = remaining;
+      this.draftLastPointer = {x: pt.x, y: pt.y};
+      if (added) {
+        this.overlayLayer.batchDraw();
+      }
     } else if (this.draftType === 'line') {
       this.draftPoints = [this.draftStart.x, this.draftStart.y, pt.x, pt.y];
       this.applyPointsToDraftNode(this.draftPoints);
@@ -1604,6 +2142,7 @@ export class DrawingBoard {
     if (!node || !type || !this.sync.canEdit()) return;
 
     const zIndex = this.nextZIndex('drawing');
+    const drawAnimStyle = this.getActiveDrawAnimStyle();
     let newObj = null;
 
     if (type === 'pen' && pts.length >= 4) {
@@ -1620,8 +2159,28 @@ export class DrawingBoard {
           stroke: this.color,
           strokeWidth: this.brushSize,
           lineStyle: this.lineStyle,
+          ...drawAnimStyle,
         },
         data: {points: relPoints},
+      };
+    } else if (type === 'stamp' && pts.length >= 2) {
+      const prunedPts = this.pruneSelfOverlappingStampPoints(pts, this.stampSize);
+      const {minX, minY, relPoints} = this.normalizePoints(prunedPts);
+      newObj = {
+        id: createId('stp'),
+        type: 'animStampTrail',
+        version: 1,
+        layer: 'drawing',
+        zIndex,
+        transform: {x: minX, y: minY, scaleX: 1, scaleY: 1, rotation: 0},
+        style: {
+          color: this.color,
+        },
+        data: {
+          stampId: this.stampId,
+          size: this.stampSize,
+          points: relPoints,
+        },
       };
     } else if (type === 'eraser' && pts.length >= 4) {
       newObj = {
@@ -1650,6 +2209,7 @@ export class DrawingBoard {
           stroke: this.color,
           strokeWidth: this.brushSize,
           lineStyle: this.lineStyle,
+          ...drawAnimStyle,
         },
         data: {points: relPoints},
       };
@@ -1677,6 +2237,7 @@ export class DrawingBoard {
           fill: this.resolveShapeFill() || 'transparent',
           ...tileStyle,
           lineStyle: this.lineStyle,
+          ...drawAnimStyle,
         },
         data: {width: box.width, height: box.height},
       };
@@ -1704,6 +2265,7 @@ export class DrawingBoard {
           fill: this.resolveShapeFill() || 'transparent',
           ...tileStyle,
           lineStyle: this.lineStyle,
+          ...drawAnimStyle,
         },
         data: {radiusX: box.radiusX, radiusY: box.radiusY},
       };
@@ -1711,6 +2273,9 @@ export class DrawingBoard {
 
     if (newObj) {
       this.createLocalObject(newObj);
+      if (isAnimatedDrawingObj(newObj) && !this.animationsPlaying) {
+        this.onToast?.('Нажмите «Играть» сверху, чтобы запустить анимации!');
+      }
     }
   }
 
@@ -1757,6 +2322,8 @@ export class DrawingBoard {
     this.draftType = null;
     this.draftPoints = [];
     this.draftStart = null;
+    this.draftStampCarry = 0;
+    this.draftLastPointer = null;
   }
 
   // ============================================
@@ -1803,7 +2370,11 @@ export class DrawingBoard {
    */
   withFlatTileNodes(fn) {
     const restorers = [];
-    for (const node of this.drawingLayer.getChildren()) {
+    const candidates = [
+      ...this.drawingLayer.getChildren(),
+      ...this.animDrawingLayer.getChildren(),
+    ];
+    for (const node of candidates) {
       const tileId = node.getAttr('fillTileId');
       if (!tileId) continue;
 
@@ -1816,7 +2387,8 @@ export class DrawingBoard {
         }
       } else {
         const primary =
-          node.getClassName() === 'Group' ? node.getChildren()[0] : node;
+          node.getAttr('drawAnimMeta')?.primaryShape ||
+          (node.getClassName() === 'Group' ? node.getChildren()[0] : node);
         if (primary && typeof primary.fillPatternImage === 'function') {
           const prevImg = primary.fillPatternImage();
           const prevScale = primary.fillPatternScale();
@@ -1901,16 +2473,35 @@ export class DrawingBoard {
     const ctx = offscreen.getContext('2d', {willReadFrequently: true});
     if (!ctx) return;
 
-    const drawingCanvas = this.withFlatTileNodes(() =>
-      this.drawingLayer.toCanvas({
-        x: this.stage.x(),
-        y: this.stage.y(),
-        width: this.boardWidth * this.stage.scaleX(),
-        height: this.boardHeight * this.stage.scaleY(),
-        pixelRatio: FLOOD_SCALE / this.stage.scaleX(),
-      }),
-    );
-    ctx.drawImage(drawingCanvas, 0, 0, w, h);
+    const rasterOpts = {
+      x: this.stage.x(),
+      y: this.stage.y(),
+      width: this.boardWidth * this.stage.scaleX(),
+      height: this.boardHeight * this.stage.scaleY(),
+      pixelRatio: FLOOD_SCALE / this.stage.scaleX(),
+    };
+    this.withFlatTileNodes(() => {
+      const drawingCanvas = this.drawingLayer.toCanvas(rasterOpts);
+      ctx.drawImage(drawingCanvas, 0, 0, w, h);
+      if (this.animDrawingLayer.getChildren().length > 0) {
+        const opacityRestorers = [];
+        for (const child of this.animDrawingLayer.getChildren()) {
+          const prevOpacity = child.opacity();
+          if (prevOpacity < 0.99) {
+            child.opacity(1);
+            opacityRestorers.push(() => child.opacity(prevOpacity));
+          }
+        }
+        try {
+          const animCanvas = this.animDrawingLayer.toCanvas(rasterOpts);
+          ctx.drawImage(animCanvas, 0, 0, w, h);
+        } finally {
+          for (const restore of opacityRestorers) {
+            restore();
+          }
+        }
+      }
+    });
 
     const imgData = ctx.getImageData(0, 0, w, h);
     const data = imgData.data;
@@ -2187,10 +2778,14 @@ export class DrawingBoard {
         style: {
           fill: this.color,
           fontSize: this.textSize,
+          ...this.getActiveDrawAnimStyle(),
         },
         data: {text},
       };
       this.createLocalObject(obj);
+      if (isAnimatedDrawingObj(obj) && !this.animationsPlaying) {
+        this.onToast?.('Нажмите «Играть» сверху, чтобы запустить анимации!');
+      }
       this.onToolAutoSwitch?.('select');
       this.selectObject(obj.id);
     } else if (edit.mode === 'edit') {
@@ -2221,7 +2816,7 @@ export class DrawingBoard {
   // ============================================
   async placeCatalogSticker(item, options = {}) {
     if (!this.sync.canEdit()) {
-      this.onToast?.('Drawing is paused by your teacher');
+      this.onToast?.('Рисование приостановлено учителем');
       return;
     }
 
@@ -2244,7 +2839,7 @@ export class DrawingBoard {
         }
       }
     } catch {
-      this.onToast?.(`Could not load sticker image: ${item.file || item.id}`);
+      this.onToast?.(`Не удалось загрузить стикер: ${item.file || item.id}`);
       return;
     }
 
@@ -2289,7 +2884,7 @@ export class DrawingBoard {
     this.onToolAutoSwitch?.('select');
     this.selectObject(stickerObj.id);
     if (defaultAnimation !== 'none' && !this.animationsPlaying) {
-      this.onToast?.('Press Play at the top to run animations!');
+      this.onToast?.('Нажмите «Играть» сверху, чтобы запустить анимации!');
     }
   }
 
@@ -2328,7 +2923,7 @@ export class DrawingBoard {
     });
 
     if (animationId !== 'none' && !this.animationsPlaying) {
-      this.onToast?.('Animation updated — press Play to watch!');
+      this.onToast?.('Анимация обновлена — нажмите «Играть»!');
     }
   }
 
@@ -2336,6 +2931,7 @@ export class DrawingBoard {
   // Selection, Layering, Duplicate & Delete
   // ============================================
   selectObject(objId) {
+    const prevSelectedId = this.selectedId;
     if (!objId || !this.sync.canEdit()) {
       this.selectedId = null;
       if (this.transformer.nodes().length > 0) {
@@ -2343,6 +2939,9 @@ export class DrawingBoard {
         this.overlayLayer.batchDraw();
       }
       this.onSelectionChange?.(null);
+      if (prevSelectedId) {
+        this.ensureAnimLoopRunning();
+      }
       return;
     }
     const node = this.nodesById.get(objId);
@@ -2354,6 +2953,9 @@ export class DrawingBoard {
         this.overlayLayer.batchDraw();
       }
       this.onSelectionChange?.(null);
+      if (prevSelectedId) {
+        this.ensureAnimLoopRunning();
+      }
       return;
     }
 
@@ -2362,12 +2964,20 @@ export class DrawingBoard {
       this.transformer.nodes().length === 1 &&
       this.transformer.nodes()[0] === node;
     this.selectedId = objId;
-    this.transformer.keepRatio(obj.type === 'sticker');
+    if (obj.type === 'sticker') {
+      this.absorbAnimationOffset(node);
+    }
+    this.transformer.keepRatio(
+      obj.type === 'sticker' || obj.type === 'animStampTrail',
+    );
     if (!alreadyAttached) {
       this.transformer.nodes([node]);
       this.overlayLayer.batchDraw();
     }
     this.onSelectionChange?.(obj);
+    if (prevSelectedId && prevSelectedId !== objId) {
+      this.ensureAnimLoopRunning();
+    }
   }
 
   getSelectedObject() {
@@ -2455,10 +3065,14 @@ export class DrawingBoard {
     if (this.selectedId === objId) {
       this.selectObject(null);
     }
+    if (this.hoveredEraseId === objId) {
+      this.clearEraseHover();
+    }
     const node = this.nodesById.get(objId);
     if (node) {
       node.destroy();
       this.nodesById.delete(objId);
+      this.animatedDrawingEntries.delete(objId);
       this.stage.batchDraw();
     }
 
@@ -2502,6 +3116,242 @@ export class DrawingBoard {
     if (recordHistory) {
       this.pushHistory({kind: 'create', obj: deepClone(obj)});
     }
+    if (isAnimatedDrawingObj(obj)) {
+      this.enforceSpatialAnimationBudget(obj.id);
+    }
+  }
+
+  /**
+   * Within a single continuous stamp scribble, prevents piling dozens of invisible
+   * overlapping stamps into the same 80x80px cell while preserving the newest top stamps.
+   */
+  pruneSelfOverlappingStampPoints(pts, stampSize) {
+    const CELL = 64;
+    const MAX_SELF_PER_CELL = 10;
+    const cols = Math.ceil(this.boardWidth / CELL);
+    const rows = Math.ceil(this.boardHeight / CELL);
+    const counts = new Uint8Array(cols * rows);
+    const keepMask = new Uint8Array(Math.floor(pts.length / 2));
+
+    for (let i = pts.length - 2, idx = keepMask.length - 1; i >= 0; i -= 2, idx--) {
+      const gx = clamp(Math.floor(pts[i] / CELL), 0, cols - 1);
+      const gy = clamp(Math.floor(pts[i + 1] / CELL), 0, rows - 1);
+      const c = gy * cols + gx;
+      if (counts[c] < MAX_SELF_PER_CELL) {
+        keepMask[idx] = 1;
+        counts[c] = Math.min(255, counts[c] + 1);
+      }
+    }
+
+    const out = [];
+    for (let i = 0, idx = 0; i < pts.length; i += 2, idx++) {
+      if (keepMask[idx]) {
+        out.push(pts[i], pts[i + 1]);
+      }
+    }
+    return out.length >= 2 ? out : pts.slice(-2);
+  }
+
+  /**
+   * Divides the board into an 80x80px spatial grid and limits simultaneous layered animations
+   * per cell. Newer animations on top stay intact while hidden buried animations behind them
+   * are trimmed or erased automatically to prevent performance overload.
+   */
+  enforceSpatialAnimationBudget(keepId) {
+    const CELL = 64;
+    const MAX_STAMP_LAYERS_PER_CELL = 12;
+    const MAX_STROKE_ANIMS_PER_CELL = 12;
+    const MAX_TOTAL_STAMP_POINTS = 1800;
+    const cols = Math.ceil(this.boardWidth / CELL);
+    const rows = Math.ceil(this.boardHeight / CELL);
+
+    const allObjects = Object.values(this.sync.state.objects || {});
+    const stampTrails = [];
+    const animStrokes = [];
+
+    for (const o of allObjects) {
+      if (!o || !isAnimatedDrawingObj(o)) continue;
+      if (o.type === 'animStampTrail') {
+        stampTrails.push(o);
+      } else {
+        animStrokes.push(o);
+      }
+    }
+
+    const sortNewestFirst = (a, b) => {
+      if (a.id === keepId) return -1;
+      if (b.id === keepId) return 1;
+      return (b.zIndex || 0) - (a.zIndex || 0);
+    };
+
+    const upserts = [];
+    const deletes = [];
+
+    // 1. Spatial grid budget for animated stamp trails (point-level culling from front to back)
+    if (stampTrails.length > 0) {
+      stampTrails.sort(sortNewestFirst);
+      const stampGrid = new Uint8Array(cols * rows);
+      let totalKeptPoints = 0;
+
+      for (const obj of stampTrails) {
+        const rawPts = Array.isArray(obj.data?.points) ? obj.data.points : [];
+        const numPts = Math.floor(rawPts.length / 2);
+        if (numPts === 0) continue;
+
+        const t = obj.transform || {x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0};
+        const tx = t.x || 0;
+        const ty = t.y || 0;
+        const sx = t.scaleX ?? 1;
+        const sy = t.scaleY ?? 1;
+        const rad = ((t.rotation || 0) * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        const keepMask = new Uint8Array(numPts);
+        let keptCount = 0;
+
+        // Walk newest points in this trail first
+        for (let idx = numPts - 1; idx >= 0; idx--) {
+          const lx = rawPts[idx * 2] * sx;
+          const ly = rawPts[idx * 2 + 1] * sy;
+          const wx = tx + lx * cos - ly * sin;
+          const wy = ty + lx * sin + ly * cos;
+          const gx = clamp(Math.floor(wx / CELL), 0, cols - 1);
+          const gy = clamp(Math.floor(wy / CELL), 0, rows - 1);
+          const cellIdx = gy * cols + gx;
+
+          const allow =
+            (obj.id === keepId && stampGrid[cellIdx] < MAX_STAMP_LAYERS_PER_CELL) ||
+            (stampGrid[cellIdx] < MAX_STAMP_LAYERS_PER_CELL &&
+              totalKeptPoints < MAX_TOTAL_STAMP_POINTS);
+
+          if (allow) {
+            keepMask[idx] = 1;
+            keptCount++;
+            totalKeptPoints++;
+            stampGrid[cellIdx] = Math.min(255, stampGrid[cellIdx] + 1);
+          }
+        }
+
+        if (keptCount < numPts) {
+          if (keptCount === 0 && obj.id !== keepId) {
+            deletes.push(obj.id);
+          } else if (keptCount > 0) {
+            const nextPts = [];
+            for (let idx = 0; idx < numPts; idx++) {
+              if (keepMask[idx]) {
+                nextPts.push(rawPts[idx * 2], rawPts[idx * 2 + 1]);
+              }
+            }
+            upserts.push({
+              ...obj,
+              version: (obj.version || 1) + 1,
+              data: {
+                ...obj.data,
+                points: nextPts,
+              },
+            });
+          }
+        }
+      }
+    }
+
+    // 2. Spatial grid budget for animated lines/shapes (erases buried older animated strokes)
+    if (animStrokes.length > MAX_STROKE_ANIMS_PER_CELL) {
+      animStrokes.sort(sortNewestFirst);
+      const strokeGrid = new Uint8Array(cols * rows);
+
+      for (const obj of animStrokes) {
+        const cells = this.sampleAnimatedObjGridCells(obj, CELL, cols, rows);
+        if (cells.size === 0) continue;
+
+        let fullCells = 0;
+        for (const c of cells) {
+          if (strokeGrid[c] >= MAX_STROKE_ANIMS_PER_CELL) fullCells++;
+        }
+
+        if (obj.id !== keepId && fullCells / cells.size >= 0.8) {
+          deletes.push(obj.id);
+        } else {
+          for (const c of cells) {
+            strokeGrid[c] = Math.min(255, strokeGrid[c] + 1);
+          }
+        }
+      }
+    }
+
+    if (upserts.length === 0 && deletes.length === 0) return;
+
+    this.sync.commitLocalPatch({upserts, deletes});
+
+    for (const id of deletes) {
+      if (this.selectedId === id) this.selectObject(null);
+      if (this.hoveredEraseId === id) this.clearEraseHover();
+      const node = this.nodesById.get(id);
+      if (node) {
+        node.destroy();
+        this.nodesById.delete(id);
+      }
+      this.animatedDrawingEntries.delete(id);
+    }
+
+    for (const u of upserts) {
+      this.upsertNode(u, false);
+    }
+
+    this.animDrawingLayer?.batchDraw();
+  }
+
+  sampleAnimatedObjGridCells(obj, cellSize, cols, rows) {
+    const cells = new Set();
+    const t = obj.transform || {x: 0, y: 0, scaleX: 1, scaleY: 1};
+    const tx = t.x || 0;
+    const ty = t.y || 0;
+    const sx = t.scaleX ?? 1;
+    const sy = t.scaleY ?? 1;
+    const addPt = (x, y) => {
+      const gx = clamp(Math.floor(x / cellSize), 0, cols - 1);
+      const gy = clamp(Math.floor(y / cellSize), 0, rows - 1);
+      cells.add(gy * cols + gx);
+    };
+
+    if ((obj.type === 'stroke' || obj.type === 'line') && Array.isArray(obj.data?.points)) {
+      const pts = obj.data.points;
+      const step = Math.max(2, Math.floor(pts.length / 40) * 2);
+      for (let i = 0; i < pts.length; i += step) {
+        addPt(tx + pts[i] * sx, ty + pts[i + 1] * sy);
+      }
+      if (pts.length >= 2) {
+        addPt(tx + pts[pts.length - 2] * sx, ty + pts[pts.length - 1] * sy);
+      }
+    } else if (obj.type === 'rect') {
+      const w = (obj.data?.width || 0) * Math.abs(sx);
+      const h = (obj.data?.height || 0) * Math.abs(sy);
+      const gx0 = clamp(Math.floor(tx / cellSize), 0, cols - 1);
+      const gx1 = clamp(Math.floor((tx + w) / cellSize), 0, cols - 1);
+      const gy0 = clamp(Math.floor(ty / cellSize), 0, rows - 1);
+      const gy1 = clamp(Math.floor((ty + h) / cellSize), 0, rows - 1);
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          cells.add(gy * cols + gx);
+        }
+      }
+    } else if (obj.type === 'ellipse') {
+      const rx = (obj.data?.radiusX || 0) * Math.abs(sx);
+      const ry = (obj.data?.radiusY || 0) * Math.abs(sy);
+      const gx0 = clamp(Math.floor((tx - rx) / cellSize), 0, cols - 1);
+      const gx1 = clamp(Math.floor((tx + rx) / cellSize), 0, cols - 1);
+      const gy0 = clamp(Math.floor((ty - ry) / cellSize), 0, rows - 1);
+      const gy1 = clamp(Math.floor((ty + ry) / cellSize), 0, rows - 1);
+      for (let gy = gy0; gy <= gy1; gy++) {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          cells.add(gy * cols + gx);
+        }
+      }
+    } else {
+      addPt(tx, ty);
+    }
+    return cells;
   }
 
   pushHistory(entry) {
@@ -2543,6 +3393,7 @@ export class DrawingBoard {
       if (node) {
         node.destroy();
         this.nodesById.delete(id);
+        this.animatedDrawingEntries.delete(id);
         this.stage.batchDraw();
       }
       this.sync.commitLocalPatch({deletes: [id]});
@@ -2602,6 +3453,7 @@ export class DrawingBoard {
       if (node) {
         node.destroy();
         this.nodesById.delete(id);
+        this.animatedDrawingEntries.delete(id);
         this.stage.batchDraw();
       }
       this.sync.commitLocalPatch({deletes: [id]});
@@ -2630,8 +3482,70 @@ export class DrawingBoard {
     this.notifyHistory();
   }
 
+  renderBoardToCanvas(scale = 1) {
+    const outW = Math.max(1, Math.round(this.boardWidth * scale));
+    const outH = Math.max(1, Math.round(this.boardHeight * scale));
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = outW;
+    outCanvas.height = outH;
+    const ctx = outCanvas.getContext('2d');
+    if (!ctx) return outCanvas;
+
+    ctx.fillStyle = this.backgroundColor || '#000000';
+    ctx.fillRect(0, 0, outW, outH);
+
+    const stageScale = this.stage.scaleX() || 1;
+    const rasterOpts = {
+      x: this.stage.x(),
+      y: this.stage.y(),
+      width: this.boardWidth * stageScale,
+      height: this.boardHeight * stageScale,
+      pixelRatio: scale / stageScale,
+    };
+
+    for (const layer of [
+      this.bgLayer,
+      this.drawingLayer,
+      this.animDrawingLayer,
+      this.fgLayer,
+    ]) {
+      if (!layer || layer.getChildren().length === 0) continue;
+      try {
+        const layerCanvas = layer.toCanvas(rasterOpts);
+        ctx.drawImage(layerCanvas, 0, 0, outW, outH);
+      } catch {
+        // Ignore cross-origin or empty layer raster issues safely
+      }
+    }
+    return outCanvas;
+  }
+
+  captureThumbnailDataUrl() {
+    try {
+      const canvas = this.renderBoardToCanvas(0.22);
+      return canvas.toDataURL('image/jpeg', 0.74);
+    } catch {
+      return '';
+    }
+  }
+
+  exportBoardAsJpg(filename = 'draw-and-learn.jpg') {
+    const canvas = this.renderBoardToCanvas(1);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = filename.endsWith('.jpg') ? filename : `${filename}.jpg`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return true;
+  }
+
   destroy() {
     this.animLoop?.stop();
+    if (this.handleVisibilityChange) {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
     this.resizeObserver?.disconnect();
     this.stage?.destroy();
   }

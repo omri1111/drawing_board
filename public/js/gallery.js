@@ -1,5 +1,72 @@
+import {inferDefaultAnimation} from './animations.js';
+
 const DEFAULT_STYLES = ['realistic', 'cartoon', 'minecraft', 'lego'];
 const PAGE_SIZE = 48;
+
+const STYLE_LABELS_RU = {
+  realistic: 'Реализм',
+  cartoon: 'Мультяшный',
+  minecraft: 'Майнкрафт',
+  lego: 'Лего',
+};
+
+const CATEGORY_LABELS_RU = {
+  animated: 'анимация',
+  animals: 'животные',
+  animal: 'животные',
+  nature: 'природа',
+  food: 'еда',
+  fruit: 'фрукты',
+  fruits: 'фрукты',
+  vegetables: 'овощи',
+  vehicles: 'транспорт',
+  vehicle: 'транспорт',
+  transport: 'транспорт',
+  people: 'люди',
+  person: 'люди',
+  characters: 'персонажи',
+  character: 'персонажи',
+  space: 'космос',
+  buildings: 'здания',
+  building: 'здания',
+  home: 'дом',
+  house: 'дом',
+  objects: 'предметы',
+  object: 'предметы',
+  toys: 'игрушки',
+  toy: 'игрушки',
+  sports: 'спорт',
+  sport: 'спорт',
+  music: 'музыка',
+  fantasy: 'сказка',
+  magic: 'магия',
+  weather: 'погода',
+  sea: 'море',
+  ocean: 'океан',
+  water: 'вода',
+  plants: 'растения',
+  flowers: 'цветы',
+  trees: 'деревья',
+  clothes: 'одежда',
+  school: 'школа',
+  shapes: 'фигуры',
+  symbols: 'символы',
+  sky: 'небо',
+  insects: 'насекомые',
+  birds: 'птицы',
+  dinosaurs: 'динозавры',
+  holidays: 'праздники',
+  city: 'город',
+};
+
+function getStyleLabelRu(style) {
+  return STYLE_LABELS_RU[String(style || '').toLowerCase()] || style;
+}
+
+function getCategoryLabelRu(cat) {
+  const key = String(cat || '').trim().toLowerCase();
+  return CATEGORY_LABELS_RU[key] || cat;
+}
 
 function joinAssetUrl(relPath) {
   const cleaned = String(relPath || '').replace(/^\/+/, '');
@@ -192,7 +259,7 @@ export class StickerGallery {
   async loadCatalog() {
     this.catalogMissing = false;
     this.emptyEl.classList.add('is-hidden');
-    this.countEl.textContent = 'Loading...';
+    this.countEl.textContent = 'Загрузка...';
 
     try {
       const res = await fetch('/assets/drawing/catalog.json', {cache: 'no-cache'});
@@ -211,12 +278,36 @@ export class StickerGallery {
         this.activeStyle = this.styles[0];
       }
 
-      this.allItems = items.map((item) => ({
-        ...item,
-        thumbUrl: joinAssetUrl(item.thumb || item.file),
-        fileUrl: joinAssetUrl(item.file),
-        _search: buildSearchBlob(item),
-      }));
+      this.allItems = items.map((item) => {
+        const defaultAnimation = inferDefaultAnimation(item);
+        const enCats = Array.isArray(item.categories?.en)
+          ? [...item.categories.en]
+          : [];
+        if (defaultAnimation !== 'none' && !enCats.includes('animated')) {
+          enCats.unshift('animated');
+        }
+        const rawRuCats =
+          Array.isArray(item.categories?.ru) && item.categories.ru.length > 0
+            ? [...item.categories.ru]
+            : enCats.map(getCategoryLabelRu);
+        const ruCats = Array.from(new Set(rawRuCats.filter(Boolean)));
+        if (defaultAnimation !== 'none' && !ruCats.includes('анимация')) {
+          ruCats.unshift('анимация');
+        }
+        const enriched = {
+          ...item,
+          defaultAnimation,
+          categories: {
+            ...(item.categories || {}),
+            en: enCats,
+            ru: ruCats,
+          },
+          thumbUrl: joinAssetUrl(item.thumb || item.file),
+          fileUrl: joinAssetUrl(item.file),
+        };
+        enriched._search = buildSearchBlob(enriched);
+        return enriched;
+      });
 
       if (this.footerNoteEl) {
         this.footerNoteEl.classList.toggle('is-hidden', !data.fallback);
@@ -231,7 +322,7 @@ export class StickerGallery {
       this.filteredItems = [];
       this.renderStyleTabs();
       this.gridEl.innerHTML = '';
-      this.countEl.textContent = '0 items';
+      this.countEl.textContent = '0 шт.';
       this.renderMissingCatalogState();
     }
   }
@@ -239,13 +330,13 @@ export class StickerGallery {
   renderMissingCatalogState() {
     this.emptyEl.innerHTML = '';
     const title = document.createElement('strong');
-    title.textContent = 'Existing Picture Catalog Not Found';
+    title.textContent = 'Каталог картинок не найден';
 
     const desc = document.createElement('p');
     desc.style.margin = '0';
     desc.style.fontSize = '12.5px';
     desc.textContent =
-      'Place your existing drawing asset database (catalog.json, items/, thumbs/) under:';
+      'Поместите каталог стикеров (catalog.json, items/, thumbs/) в папку:';
 
     const code = document.createElement('code');
     code.textContent = 'dist/assets/drawing/catalog.json';
@@ -253,7 +344,7 @@ export class StickerGallery {
     const retryBtn = document.createElement('button');
     retryBtn.type = 'button';
     retryBtn.className = 'action-btn';
-    retryBtn.textContent = 'Reload Catalog';
+    retryBtn.textContent = 'Обновить каталог';
     retryBtn.addEventListener('click', () => void this.loadCatalog());
 
     this.emptyEl.append(title, desc, code, retryBtn);
@@ -269,7 +360,7 @@ export class StickerGallery {
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', String(style === this.activeStyle));
       btn.dataset.style = style;
-      btn.textContent = style;
+      btn.textContent = getStyleLabelRu(style);
       btn.addEventListener('click', () => {
         if (this.activeStyle === style) return;
         this.activeStyle = style;
@@ -285,14 +376,18 @@ export class StickerGallery {
     const categories = new Set();
     for (const item of this.allItems) {
       if (item.style !== this.activeStyle) continue;
-      if (Array.isArray(item.categories?.en)) {
-        for (const c of item.categories.en) {
+      if (Array.isArray(item.categories?.ru)) {
+        for (const c of item.categories.ru) {
           if (c) categories.add(c);
         }
       }
     }
 
-    const sorted = Array.from(categories).sort((a, b) => a.localeCompare(b));
+    const sorted = Array.from(categories).sort((a, b) => {
+      if (a === 'анимация') return -1;
+      if (b === 'анимация') return 1;
+      return a.localeCompare(b, 'ru');
+    });
     if (this.activeCategory && !categories.has(this.activeCategory)) {
       this.activeCategory = '';
     }
@@ -307,7 +402,7 @@ export class StickerGallery {
       return btn;
     };
 
-    this.categoriesEl.appendChild(makeBtn('', 'All'));
+    this.categoriesEl.appendChild(makeBtn('', 'Все'));
     for (const cat of sorted) {
       this.categoriesEl.appendChild(makeBtn(cat, cat));
     }
@@ -325,8 +420,8 @@ export class StickerGallery {
       if (
         this.activeCategory &&
         !(
-          Array.isArray(item.categories?.en) &&
-          item.categories.en.includes(this.activeCategory)
+          Array.isArray(item.categories?.ru) &&
+          item.categories.ru.includes(this.activeCategory)
         )
       ) {
         return false;
@@ -339,7 +434,7 @@ export class StickerGallery {
       return true;
     });
 
-    this.countEl.textContent = `${this.filteredItems.length} items`;
+    this.countEl.textContent = `${this.filteredItems.length} шт.`;
     this.gridEl.innerHTML = '';
     this.renderedCount = 0;
     this.gridWrapEl.scrollTop = 0;
@@ -347,11 +442,11 @@ export class StickerGallery {
     if (this.filteredItems.length === 0) {
       this.emptyEl.innerHTML = '';
       const msg = document.createElement('strong');
-      msg.textContent = 'No matching stickers';
+      msg.textContent = 'Подходящих стикеров нет';
       const sub = document.createElement('p');
       sub.style.margin = '0';
       sub.style.fontSize = '12.5px';
-      sub.textContent = 'Try another word in English, Russian, or Hebrew, or switch style tabs.';
+      sub.textContent = 'Попробуйте другое слово или выберите другой стиль.';
       this.emptyEl.append(msg, sub);
       this.emptyEl.classList.remove('is-hidden');
       return;
@@ -382,10 +477,13 @@ export class StickerGallery {
     card.tabIndex = 0;
     card.draggable = true;
 
-    const enName = item.name?.en || item.baseId || item.id;
-    const altNames = [item.name?.ru, item.name?.he].filter(Boolean).join(' · ');
-    card.title = altNames ? `${enName} (${altNames})` : enName;
-    card.setAttribute('aria-label', `Place ${enName} sticker`);
+    const primaryName = item.name?.ru || item.name?.en || item.baseId || item.id;
+    const altParts = [];
+    if (item.name?.ru && item.name?.en) altParts.push(item.name.en);
+    if (item.name?.he) altParts.push(item.name.he);
+    const altNames = altParts.join(' · ');
+    card.title = altNames ? `${primaryName} (${altNames})` : primaryName;
+    card.setAttribute('aria-label', `Добавить стикер «${primaryName}»`);
 
     const thumbBox = document.createElement('div');
     thumbBox.className = 'sticker-thumb-box';
@@ -393,7 +491,7 @@ export class StickerGallery {
     const img = document.createElement('img');
     img.className = 'sticker-thumb';
     img.src = item.thumbUrl;
-    img.alt = enName;
+    img.alt = primaryName;
     img.draggable = false;
     img.loading = 'lazy';
     img.decoding = 'async';
@@ -407,21 +505,21 @@ export class StickerGallery {
       thumbBox.innerHTML = '';
       const fb = document.createElement('span');
       fb.className = 'sticker-fallback';
-      fb.textContent = enName;
+      fb.textContent = primaryName;
       thumbBox.appendChild(fb);
     });
     thumbBox.appendChild(img);
 
     const nameEl = document.createElement('span');
     nameEl.className = 'sticker-name';
-    nameEl.textContent = enName;
+    nameEl.textContent = primaryName;
 
     card.append(thumbBox, nameEl);
 
     if (item.defaultAnimation && item.defaultAnimation !== 'none') {
       const animMark = document.createElement('span');
       animMark.className = 'sticker-anim-mark';
-      animMark.title = 'Animated sticker';
+      animMark.title = 'Анимированный стикер';
       animMark.innerHTML =
         '<svg viewBox="0 0 12 12" aria-hidden="true"><polygon points="3,2 10,6 3,10"/></svg>';
       card.appendChild(animMark);
