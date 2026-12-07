@@ -1,24 +1,30 @@
 # Deploy
 
-## Update the live server from GitHub
+## Update live site from GitHub
 
-1. Copy `secrets.env.example` → `secrets.env`
-2. Set `DE_PASS` (SSH password for the VPS)
-3. If the GitHub repo is **private**, set `GITHUB_TOKEN` (PAT with repo read)
-4. Double-click `update-from-github.bat` in the project root
+1. Keep `secrets.env` filled in (see `secrets.env.example`)
+2. Double-click `update-from-github.bat`
 
-What it does:
+Flow:
 
-1. SSH into the VPS
-2. `git pull` / `git reset --hard origin/main` on the server
-3. Copies `public/` → `dist/` for the UI
-4. `npm install` + restarts `drawing-board`
+1. `git pull` on your PC (uses your GitHub login — works with private repos)
+2. Uploads code to `217.114.43.234`
+3. Restarts `drawing-board` on port **8788**
 
-Your PC does **not** upload app files — the server updates itself from GitHub.
+Live:
 
-Live URL: `http://YOUR_HOST:8788/draw.html?st=maya&role=admin`
+- Teacher: `http://217.114.43.234:8788/draw.html?st=maya&role=admin`
+- Student: `http://217.114.43.234:8788/draw.html?st=maya&role=student`
+
+## First install / full assets
+
+```bat
+python deploy\sync_to_server.py --with-assets
+```
+
+Sticker images are large; normal updates skip re-uploading them.
 
 ## Notes
 
-- Sticker assets (`dist/assets/drawing`) and room data (`data/`) are preserved across updates.
-- `secrets.env` is gitignored — never commit passwords or tokens.
+- Kitchen already uses port 8787; drawing board uses **8788**
+- `secrets.env` is gitignored — never commit passwords
