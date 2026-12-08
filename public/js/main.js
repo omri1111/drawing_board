@@ -322,10 +322,12 @@ function init() {
     }
   }
 
-  // On mobile / compact viewports, start with gallery collapsed so chrome fits
-  const isMobileViewport = () => window.innerWidth <= 960;
+  // On tablets & mobile viewports, keep tools docked on portrait tablets (>680px)
+  // while using an overlay gallery sheet (<=960px) so the canvas stays wide and spacious.
+  const isPhoneViewport = () => window.innerWidth <= 680;
+  const isOverlayGalleryViewport = () => window.innerWidth <= 960;
   const isCompactViewport = () => window.innerWidth <= 1280;
-  if (isMobileViewport() || isCompactViewport()) {
+  if (isOverlayGalleryViewport() || isCompactViewport()) {
     galleryPanel.classList.add('is-collapsed');
     btnToggleGallery?.setAttribute('aria-expanded', 'false');
   }
@@ -351,7 +353,11 @@ function init() {
 
   try {
     const savedWidth = Number(localStorage.getItem(GALLERY_WIDTH_KEY));
-    if (Number.isFinite(savedWidth) && savedWidth >= galleryMinWidth) {
+    if (
+      !isOverlayGalleryViewport() &&
+      Number.isFinite(savedWidth) &&
+      savedWidth >= galleryMinWidth
+    ) {
       applyGalleryWidth(savedWidth);
     }
   } catch {
@@ -359,16 +365,20 @@ function init() {
   }
 
   const TOOLS_WIDTH_KEY = 'drawlearn.toolsWidth';
-  const toolsMinWidth = 176;
+  const toolsMinWidth = () => (window.innerWidth <= 960 ? 156 : 176);
   const toolsMaxWidth = () =>
-    Math.max(toolsMinWidth, Math.min(390, Math.floor(window.innerWidth * 0.36)));
+    window.innerWidth <= 960
+      ? Math.max(156, Math.min(220, Math.floor(window.innerWidth * 0.28)))
+      : Math.max(176, Math.min(390, Math.floor(window.innerWidth * 0.36)));
 
   function applyToolsWidth(px) {
-    const width = Math.max(toolsMinWidth, Math.min(toolsMaxWidth(), Math.round(px)));
+    const minW = toolsMinWidth();
+    const maxW = toolsMaxWidth();
+    const width = Math.max(minW, Math.min(maxW, Math.round(px)));
     const scale = Math.max(0.84, Math.min(1.42, width / 248));
     toolsPanel.style.width = `${width}px`;
-    toolsPanel.style.minWidth = `${toolsMinWidth}px`;
-    toolsPanel.style.maxWidth = `${toolsMaxWidth()}px`;
+    toolsPanel.style.minWidth = `${minW}px`;
+    toolsPanel.style.maxWidth = `${maxW}px`;
     document.documentElement.style.setProperty('--tools-width', `${width}px`);
     document.documentElement.style.setProperty('--tools-scale', scale.toFixed(3));
     try {
@@ -381,7 +391,11 @@ function init() {
 
   try {
     const savedToolsWidth = Number(localStorage.getItem(TOOLS_WIDTH_KEY));
-    if (!isMobileViewport() && Number.isFinite(savedToolsWidth) && savedToolsWidth >= toolsMinWidth) {
+    if (
+      !isPhoneViewport() &&
+      Number.isFinite(savedToolsWidth) &&
+      savedToolsWidth >= toolsMinWidth()
+    ) {
       applyToolsWidth(savedToolsWidth);
     }
   } catch {
@@ -530,7 +544,7 @@ function init() {
   function openStyleStudio(triggerEl = null, focusAreaEl = null, initialTab = null) {
     if (!styleStudioBackdrop) return;
     closeFileMenu();
-    if (isMobileViewport()) {
+    if (isPhoneViewport() || isOverlayGalleryViewport()) {
       closeMobileDrawers();
     }
     if (initialTab === 'color' || initialTab === 'texture') {
@@ -690,7 +704,7 @@ function init() {
     },
     onPlaceSticker: (item, opts) => {
       void board.placeCatalogSticker(item, opts);
-      if (isMobileViewport()) {
+      if (isOverlayGalleryViewport()) {
         closeMobileDrawers();
       }
     },
@@ -1550,6 +1564,7 @@ function init() {
   });
 
   sizeSliderEl?.addEventListener('pointerup', () => scheduleHideBrushSizeFloat(500));
+  sizeSliderEl?.addEventListener('pointercancel', () => scheduleHideBrushSizeFloat(250));
   sizeSliderEl?.addEventListener('change', () => scheduleHideBrushSizeFloat(500));
 
   // ============================================
@@ -1587,7 +1602,7 @@ function init() {
           updatePaletteTriggerTooltip();
           updateBrushPreview();
         }
-        if (isMobileViewport()) {
+        if (isOverlayGalleryViewport()) {
           closeMobileDrawers();
         }
       });
@@ -1641,7 +1656,7 @@ function init() {
     stampLibraryView?.classList.toggle('is-hidden', !isStamps);
 
     if (openPanel) {
-      if (isMobileViewport()) {
+      if (isOverlayGalleryViewport()) {
         toolsPanel.classList.remove('is-open');
         drawerBackdrop.classList.remove('is-hidden');
       }
@@ -1664,7 +1679,7 @@ function init() {
       galleryPanel.classList.add('is-collapsed');
       btnToggleGallery?.setAttribute('aria-expanded', 'false');
       btnOpenGalleryTool?.classList.remove('is-active');
-      if (isMobileViewport()) {
+      if (isOverlayGalleryViewport()) {
         drawerBackdrop.classList.add('is-hidden');
       }
       return;
@@ -1681,7 +1696,7 @@ function init() {
     btnToggleGallery?.setAttribute('aria-expanded', 'false');
     btnOpenGalleryTool?.classList.remove('is-active');
     stampLibraryLoop?.stop();
-    if (isMobileViewport()) {
+    if (isOverlayGalleryViewport()) {
       drawerBackdrop.classList.add('is-hidden');
     }
   });
@@ -1737,7 +1752,9 @@ function init() {
       if (btn.disabled) return;
       const nextTool = btn.dataset.tool;
       setActiveTool(nextTool);
-      if (isMobileViewport() && nextTool !== 'fill' && nextTool !== 'stamp') {
+      if (isPhoneViewport() && nextTool !== 'fill' && nextTool !== 'stamp') {
+        closeMobileDrawers();
+      } else if (isOverlayGalleryViewport() && nextTool !== 'stamp') {
         closeMobileDrawers();
       }
     });
@@ -1870,7 +1887,7 @@ function init() {
   // Gallery Collapse, Resize & Mobile Drawers
   // ============================================
   function openMobileBackdrop() {
-    if (isMobileViewport()) {
+    if (isPhoneViewport() || isOverlayGalleryViewport()) {
       drawerBackdrop.classList.remove('is-hidden');
     }
   }
@@ -1879,9 +1896,10 @@ function init() {
     closeStyleStudio();
     closeFileMenu();
     toolsPanel.classList.remove('is-open');
-    if (isMobileViewport()) {
+    if (isOverlayGalleryViewport()) {
       galleryPanel.classList.add('is-collapsed');
       btnToggleGallery?.setAttribute('aria-expanded', 'false');
+      btnOpenGalleryTool?.classList.remove('is-active');
       stampLibraryLoop?.stop();
     }
     drawerBackdrop.classList.add('is-hidden');
@@ -1910,7 +1928,7 @@ function init() {
       btnToggleGallery?.setAttribute('aria-expanded', 'false');
       btnOpenGalleryTool?.classList.remove('is-active');
       stampLibraryLoop?.stop();
-      if (isMobileViewport()) {
+      if (isOverlayGalleryViewport()) {
         drawerBackdrop.classList.add('is-hidden');
       }
     }
@@ -1921,7 +1939,7 @@ function init() {
     btnToggleGallery?.setAttribute('aria-expanded', 'false');
     btnOpenGalleryTool?.classList.remove('is-active');
     stampLibraryLoop?.stop();
-    if (isMobileViewport()) {
+    if (isOverlayGalleryViewport()) {
       drawerBackdrop.classList.add('is-hidden');
     }
   });
@@ -1975,7 +1993,7 @@ function init() {
   }
 
   galleryResizeHandle.addEventListener('pointerdown', (e) => {
-    if (isMobileViewport()) return;
+    if (isOverlayGalleryViewport()) return;
     if (e.button != null && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1996,13 +2014,23 @@ function init() {
   });
 
   window.addEventListener('resize', () => {
-    if (!galleryPanel.classList.contains('is-collapsed')) {
-      const current = Number.parseFloat(
-        galleryPanel.style.width || getComputedStyle(galleryPanel).width,
-      );
-      if (Number.isFinite(current)) applyGalleryWidth(current);
+    if (!isOverlayGalleryViewport()) {
+      if (!galleryPanel.classList.contains('is-collapsed')) {
+        const current = Number.parseFloat(
+          galleryPanel.style.width || getComputedStyle(galleryPanel).width,
+        );
+        if (Number.isFinite(current)) applyGalleryWidth(current);
+      }
+      if (!isPhoneViewport()) {
+        toolsPanel.classList.remove('is-open');
+        drawerBackdrop.classList.add('is-hidden');
+      }
+    } else {
+      galleryPanel.style.width = '';
+      galleryPanel.style.minWidth = '';
+      galleryPanel.style.maxWidth = '';
     }
-    if (!isMobileViewport()) {
+    if (!isPhoneViewport()) {
       const currentTools = Number.parseFloat(
         toolsPanel.style.width || getComputedStyle(toolsPanel).width,
       );
@@ -2013,9 +2041,12 @@ function init() {
       toolsPanel.style.maxWidth = '';
       document.documentElement.style.setProperty('--tools-scale', '1');
     }
+    if (fileMenuOpen) {
+      positionFileMenu();
+    }
   });
 
-  // Desktop resizable left tools menu handle (drag right edge to scale menu & icon sizes)
+  // Desktop & tablet resizable left tools menu handle (drag right edge to scale menu & icon sizes)
   let toolsResizePointerId = null;
   let toolsResizeRaf = 0;
   let toolsResizeNextX = 0;
@@ -2065,7 +2096,7 @@ function init() {
   }
 
   toolsResizeHandle?.addEventListener('pointerdown', (e) => {
-    if (isMobileViewport()) return;
+    if (isPhoneViewport()) return;
     if (e.button != null && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();

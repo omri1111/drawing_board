@@ -139,8 +139,13 @@ export class DrawingBoard {
     this.stampGap = 0.95;
 
     // Local interaction state (isolated from remote patches)
+    this.isTouchDevice = Boolean(
+      window.matchMedia?.('(pointer: coarse)').matches ||
+        (navigator.maxTouchPoints || 0) > 0,
+    );
     this.spacePanning = false;
     this.isPanning = false;
+    this.isPinching = false;
     this.panStartPointer = null;
     this.panStartStagePos = null;
     this.lastPinchDist = 0;
@@ -325,6 +330,7 @@ export class DrawingBoard {
   isInteractionPausingAnimations() {
     return Boolean(
       this.isPointerPressed ||
+        this.isPinching ||
         this.isDrawing ||
         this.isErasingAnimated ||
         this.isPanning ||
@@ -542,16 +548,17 @@ export class DrawingBoard {
     this.draftGroup = new Konva.Group({
       listening: false,
     });
+    const isTouch = this.isTouchDevice;
     this.transformer = new Konva.Transformer({
-      anchorSize: 14,
-      anchorCornerRadius: 7,
+      anchorSize: isTouch ? 24 : 14,
+      anchorCornerRadius: isTouch ? 12 : 7,
       anchorStroke: '#2563eb',
       anchorFill: '#ffffff',
-      anchorStrokeWidth: 2,
+      anchorStrokeWidth: isTouch ? 2.5 : 2,
       borderStroke: '#2563eb',
-      borderStrokeWidth: 2,
-      rotateAnchorOffset: 28,
-      padding: 4,
+      borderStrokeWidth: isTouch ? 2.5 : 2,
+      rotateAnchorOffset: isTouch ? 40 : 28,
+      padding: isTouch ? 8 : 4,
       keepRatio: false,
       shouldOverdrawWholeArea: true,
       boundBoxFunc: (oldBox, newBox) => {
@@ -1498,13 +1505,14 @@ export class DrawingBoard {
 
     if (obj.type === 'stroke') {
       const points = Array.isArray(data.points) ? data.points : [];
+      const minHit = this.isTouchDevice ? 28 : 16;
       const shapeFactory = (extra) =>
         new Konva.Line({
           points,
           tension: 0.4,
           lineCap: 'round',
           lineJoin: 'round',
-          hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+          hitStrokeWidth: Math.max(minHit, (style.strokeWidth || 6) + 12),
           ...extra,
         });
       if (style.strokeTile && getTileMeta(style.strokeTile)) {
@@ -1636,12 +1644,13 @@ export class DrawingBoard {
       }
     } else if (obj.type === 'line') {
       const points = Array.isArray(data.points) ? data.points : [0, 0, 100, 0];
+      const minHit = this.isTouchDevice ? 30 : 18;
       const shapeFactory = (extra) =>
         new Konva.Line({
           points,
           lineCap: 'round',
           lineJoin: 'round',
-          hitStrokeWidth: Math.max(18, (style.strokeWidth || 6) + 12),
+          hitStrokeWidth: Math.max(minHit, (style.strokeWidth || 6) + 12),
           ...extra,
         });
       if (style.strokeTile && getTileMeta(style.strokeTile)) {
@@ -1664,6 +1673,7 @@ export class DrawingBoard {
     } else if (obj.type === 'rect') {
       const width = Number(data.width) || 100;
       const height = Number(data.height) || 80;
+      const minHit = this.isTouchDevice ? 28 : 16;
       const tileMeta = style.fillTile ? getTileMeta(style.fillTile) : null;
       const tileStyle = normalizeTileStyle(style.fillTileStyle);
       const tileScale = Number(style.fillTileScale) || 1;
@@ -1686,7 +1696,7 @@ export class DrawingBoard {
           height,
           cornerRadius: 6,
           ...fillAttrs,
-          hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+          hitStrokeWidth: Math.max(minHit, (style.strokeWidth || 6) + 12),
           ...extra,
         });
       node = this.createStyledShapeNode(Konva, shapeFactory, style);
@@ -1705,6 +1715,7 @@ export class DrawingBoard {
     } else if (obj.type === 'ellipse') {
       const radiusX = Math.max(4, Number(data.radiusX) || 50);
       const radiusY = Math.max(4, Number(data.radiusY) || 40);
+      const minHit = this.isTouchDevice ? 28 : 16;
       const tileMeta = style.fillTile ? getTileMeta(style.fillTile) : null;
       const tileStyle = normalizeTileStyle(style.fillTileStyle);
       const tileScale = Number(style.fillTileScale) || 1;
@@ -1726,7 +1737,7 @@ export class DrawingBoard {
           radiusX,
           radiusY,
           ...fillAttrs,
-          hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
+          hitStrokeWidth: Math.max(minHit, (style.strokeWidth || 6) + 12),
           ...extra,
         });
       node = this.createStyledShapeNode(Konva, shapeFactory, style);
@@ -2161,12 +2172,46 @@ export class DrawingBoard {
       this.setZoom(this.getZoom() * factor, pointer);
     });
 
-    // Two-finger pinch zoom & pan on touch devices
+    // Prevent iPadOS/Safari native page pinch gestures on the drawing canvas
+    const preventSafariGesture = (e) => {
+      e.preventDefault();
+    };
+    this.containerEl.addEventListener('gesturestart', preventSafariGesture, {passive: false});
+    this.containerEl.addEventListener('gesturechange', preventSafariGesture, {passive: false});
+    this.containerEl.addEventListener('gestureend', preventSafariGesture, {passive: false});
+
+    // Two-finger pinch zoom & pan on touch devices (cancels stray single-finger strokes cleanly)
+    this.containerEl.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length >= 2) {
+          e.preventDefault();
+          this.isPinching = true;
+          this.pauseAnimationsForInteraction();
+          this.cancelDraft();
+          const [t1, t2] = [e.touches[0], e.touches[1]];
+          const rect = this.containerEl.getBoundingClientRect();
+          const p1 = {x: t1.clientX - rect.left, y: t1.clientY - rect.top};
+          const p2 = {x: t2.clientX - rect.left, y: t2.clientY - rect.top};
+          this.lastPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          this.lastPinchCenter = {x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2};
+        }
+      },
+      {passive: false},
+    );
+
     this.containerEl.addEventListener(
       'touchmove',
       (e) => {
-        if (e.touches.length !== 2) return;
+        if (e.touches.length !== 2) {
+          if (this.isPinching) {
+            e.preventDefault();
+          }
+          return;
+        }
         e.preventDefault();
+        this.isPinching = true;
+        this.pauseAnimationsForInteraction();
         this.cancelDraft();
 
         const [t1, t2] = [e.touches[0], e.touches[1]];
@@ -2209,13 +2254,24 @@ export class DrawingBoard {
         this.lastPinchDist = 0;
         this.lastPinchCenter = null;
       }
+      if (e.touches.length === 0) {
+        this.isPinching = false;
+        this.ensureAnimLoopRunning();
+      }
+    });
+
+    this.containerEl.addEventListener('touchcancel', () => {
+      this.isPinching = false;
+      this.lastPinchDist = 0;
+      this.lastPinchCenter = null;
+      this.ensureAnimLoopRunning();
     });
 
     this.stage.on('mousedown touchstart', (e) => {
       this.isPointerPressed = true;
       this.pauseAnimationsForInteraction();
-      // Ignore multi-touch (handled by pinch-zoom)
-      if (e.evt.touches && e.evt.touches.length > 1) {
+      // Ignore multi-touch or remaining finger lifting out of pinch-zoom
+      if (this.isPinching || (e.evt.touches && e.evt.touches.length > 1)) {
         this.cancelDraft();
         return;
       }
@@ -2301,7 +2357,7 @@ export class DrawingBoard {
     });
 
     this.stage.on('mousemove touchmove', (e) => {
-      if (e.evt.touches && e.evt.touches.length > 1) return;
+      if (this.isPinching || (e.evt.touches && e.evt.touches.length > 1)) return;
       const pointer = this.stage.getPointerPosition();
       if (!pointer) return;
 
@@ -3338,8 +3394,11 @@ export class DrawingBoard {
   showTextOverlay(screenPt, initialText, fontSize, color) {
     const stageW = this.containerEl.clientWidth;
     const stageH = this.containerEl.clientHeight;
-    const left = clamp(screenPt.x, 12, Math.max(12, stageW - 230));
-    const top = clamp(screenPt.y, 12, Math.max(12, stageH - 110));
+    const maxTop = this.isTouchDevice
+      ? Math.max(12, Math.min(stageH - 120, Math.round(stageH * 0.44)))
+      : Math.max(12, stageH - 110);
+    const left = clamp(screenPt.x, 12, Math.max(12, stageW - 240));
+    const top = clamp(screenPt.y, 12, maxTop);
 
     this.textEditorWrapEl.style.left = `${left}px`;
     this.textEditorWrapEl.style.top = `${top}px`;
