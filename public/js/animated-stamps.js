@@ -13,7 +13,8 @@ import {parseHexRgb} from './draw-animations.js';
 
 export const STAMP_FRAME_COUNT = 180;
 export const STAMP_ATLAS_COLS = 15;
-export const STAMP_FRAME_SIZE = 84;
+export const STAMP_FRAME_SIZE = 96;
+export const STAMP_HD_FRAME_SIZE = 224;
 export const STAMP_FPS = 60;
 
 export const ANIMATED_STAMPS = [
@@ -3155,9 +3156,41 @@ function renderStampFrame(ctx, stampId, colorHex, phase, forPreview = false) {
   ctx.restore();
 }
 
-// LRU Sprite-Atlas Cache: Map<string, HTMLCanvasElement>
-const MAX_CACHE_ENTRIES = 36;
-const spriteSheetCache = new Map();
+// Adaptive 3-Tier Rendering Engine:
+//   Tier 1 (SD Lazy Atlas): 96x96px/frame (1440x1152) for small/normal stamps & dense trails
+//   Tier 2 (HD Lazy Atlas): 224x224px/frame (3360x2688) for medium-large stamps & giant trails
+//   Tier 3 (Direct Native Vector): Infinite resolution for giant/zoomed stamps (>= 205px on screen),
+//     guarded by a strict per-frame vector budget so 60fps stays locked even under heavy scenes.
+const MAX_SD_CACHE_ENTRIES = 32;
+const MAX_HD_CACHE_ENTRIES = 8;
+const STAMP_SD_MAX_EFFECTIVE_PX = 112;
+const STAMP_DIRECT_VECTOR_MIN_PX = 205;
+const MAX_DIRECT_VECTOR_PER_TICK = 14;
+const MAX_HD_BAKES_PER_TICK = 6;
+
+const sdAtlasCache = new Map();
+const hdAtlasCache = new Map();
+
+// Per-RAF-tick performance budget state (auto-resets every ~11ms frame boundary)
+let perfBudgetTickMs = 0;
+let directVectorUsedThisTick = 0;
+let hdBakesUsedThisTick = 0;
+
+function refreshFrameBudget() {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (now - perfBudgetTickMs >= 11) {
+    perfBudgetTickMs = now;
+    directVectorUsedThisTick = 0;
+    hdBakesUsedThisTick = 0;
+  }
+}
+
+function releaseAtlasCanvas(entry) {
+  if (entry && entry.canvas) {
+    entry.canvas.width = 1;
+    entry.canvas.height = 1;
+  }
+}
 
 /**
  * Deterministic 32-bit hash for per-stamp random direction & phase variation.
@@ -3169,64 +3202,166 @@ function hashStampPoint(seed, qx, qy) {
 }
 
 /**
- * Returns a cached 2D 180-frame sprite atlas canvas (15x12 grid @ 84px) for (stampId, userColor).
+ * Retrieves or allocates a lazy-filled 2D sprite atlas entry for (stampId, resolvedColor, tier).
+ * Individual animation frames are baked on-demand on first sight — eliminating startup hitches
+ * while achieving pure GPU drawImage blits once warmed.
  */
-export function getStampSpriteSheet(stampId, userColor) {
-  const id = normalizeStampId(stampId);
-  const resolvedColor = resolveStampColor(id, userColor);
+function getLazyStampAtlas(id, resolvedColor, isHd) {
+  const cache = isHd ? hdAtlasCache : sdAtlasCache;
+  const maxEntries = isHd ? MAX_HD_CACHE_ENTRIES : MAX_SD_CACHE_ENTRIES;
+  const frameSize = isHd ? STAMP_HD_FRAME_SIZE : STAMP_FRAME_SIZE;
   const key = `${id}:${resolvedColor}`;
 
-  const existing = spriteSheetCache.get(key);
+  const existing = cache.get(key);
   if (existing) {
-    spriteSheetCache.delete(key);
-    spriteSheetCache.set(key, existing);
+    cache.delete(key);
+    cache.set(key, existing);
     return existing;
   }
 
   const cols = STAMP_ATLAS_COLS;
   const rows = Math.ceil(STAMP_FRAME_COUNT / cols);
-  const sheet = document.createElement('canvas');
-  sheet.width = cols * STAMP_FRAME_SIZE;
-  sheet.height = rows * STAMP_FRAME_SIZE;
-  const ctx = sheet.getContext('2d');
-  const scale = STAMP_FRAME_SIZE / 72;
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * frameSize;
+  canvas.height = rows * frameSize;
+  const ctx = canvas.getContext('2d');
 
-  for (let f = 0; f < STAMP_FRAME_COUNT; f++) {
-    const col = f % cols;
-    const row = Math.floor(f / cols);
-    ctx.save();
-    ctx.translate(
-      col * STAMP_FRAME_SIZE + STAMP_FRAME_SIZE / 2,
-      row * STAMP_FRAME_SIZE + STAMP_FRAME_SIZE / 2,
-    );
-    ctx.scale(scale, scale);
-    renderStampFrame(ctx, id, resolvedColor, f / STAMP_FRAME_COUNT);
-    ctx.restore();
-  }
+  const entry = {
+    id,
+    resolvedColor,
+    frameSize,
+    isHd,
+    canvas,
+    ctx,
+    rendered: new Uint8Array(STAMP_FRAME_COUNT),
+  };
 
-  spriteSheetCache.set(key, sheet);
-  if (spriteSheetCache.size > MAX_CACHE_ENTRIES) {
-    const oldestKey = spriteSheetCache.keys().next().value;
-    spriteSheetCache.delete(oldestKey);
+  cache.set(key, entry);
+  if (cache.size > maxEntries) {
+    const oldestKey = cache.keys().next().value;
+    const evicted = cache.get(oldestKey);
+    cache.delete(oldestKey);
+    releaseAtlasCanvas(evicted);
   }
-  return sheet;
+  return entry;
 }
 
-// Cached 32x32 soft white pinpoint-star glow sprite for 60fps starry-night rendering
+/**
+ * Ensures frame `fi` is rendered into `atlas`. Respects per-tick bake budget for HD atlases.
+ * Returns true if the frame is ready to blit, false if deferred to keep 60fps smooth.
+ */
+function ensureAtlasFrame(atlas, fi, respectHdBudget = true) {
+  if (atlas.rendered[fi]) return true;
+  if (atlas.isHd && respectHdBudget) {
+    if (hdBakesUsedThisTick >= MAX_HD_BAKES_PER_TICK) {
+      return false;
+    }
+    hdBakesUsedThisTick++;
+  }
+  const col = fi % STAMP_ATLAS_COLS;
+  const row = Math.floor(fi / STAMP_ATLAS_COLS);
+  const fs = atlas.frameSize;
+  const ctx = atlas.ctx;
+  const scale = fs / 72;
+
+  ctx.save();
+  ctx.translate(col * fs + fs / 2, row * fs + fs / 2);
+  ctx.scale(scale, scale);
+  renderStampFrame(ctx, atlas.id, atlas.resolvedColor, fi / STAMP_FRAME_COUNT);
+  ctx.restore();
+
+  atlas.rendered[fi] = 1;
+  return true;
+}
+
+/**
+ * Draws a single stamp frame using the optimal quality/performance tier:
+ *   - Giant / zoomed stamps (>= 205 physical px) -> crisp native vector (within per-frame budget)
+ *   - Large stamps (> 112 physical px) or vector overflow -> 224x224 HD sprite atlas
+ *   - Normal / small stamps (<= 112 physical px) -> 96x96 SD sprite atlas
+ */
+function drawAdaptiveStampFrame(
+  ctx,
+  {id, resolvedColor, fi, cx, cy, dSize, rot = 0, effectivePx, allowDirectVector = true},
+) {
+  const half = dSize / 2;
+
+  // Tier 3: Native infinite-resolution vector for big stickers (220px-400px or zoomed)
+  if (
+    allowDirectVector &&
+    effectivePx >= STAMP_DIRECT_VECTOR_MIN_PX &&
+    directVectorUsedThisTick < MAX_DIRECT_VECTOR_PER_TICK
+  ) {
+    directVectorUsedThisTick++;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (rot) ctx.rotate(rot);
+    const scale = dSize / 72;
+    ctx.scale(scale, scale);
+    renderStampFrame(ctx, id, resolvedColor, fi / STAMP_FRAME_COUNT);
+    ctx.restore();
+    return;
+  }
+
+  // Tier 2: High-res 224x224 lazy atlas for medium-large stamps & multi-stamp giant trails
+  let atlas = null;
+  if (effectivePx > STAMP_SD_MAX_EFFECTIVE_PX) {
+    const hd = getLazyStampAtlas(id, resolvedColor, true);
+    if (ensureAtlasFrame(hd, fi, true)) {
+      atlas = hd;
+    }
+  }
+
+  // Tier 1: Fast 96x96 lazy SD atlas for small/medium stamps or brief 1-tick HD warm-up fallback
+  if (!atlas) {
+    const sd = getLazyStampAtlas(id, resolvedColor, false);
+    ensureAtlasFrame(sd, fi, false);
+    atlas = sd;
+  }
+
+  const fs = atlas.frameSize;
+  const sx = (fi % STAMP_ATLAS_COLS) * fs;
+  const sy = Math.floor(fi / STAMP_ATLAS_COLS) * fs;
+
+  if (rot) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.drawImage(atlas.canvas, sx, sy, fs, fs, -half, -half, dSize, dSize);
+    ctx.restore();
+  } else {
+    ctx.drawImage(atlas.canvas, sx, sy, fs, fs, cx - half, cy - half, dSize, dSize);
+  }
+}
+
+/**
+ * Returns a fully populated SD sprite atlas canvas for (stampId, userColor) if requested directly.
+ */
+export function getStampSpriteSheet(stampId, userColor) {
+  const id = normalizeStampId(stampId);
+  const resolvedColor = resolveStampColor(id, userColor);
+  const sd = getLazyStampAtlas(id, resolvedColor, false);
+  for (let f = 0; f < STAMP_FRAME_COUNT; f++) {
+    ensureAtlasFrame(sd, f, false);
+  }
+  return sd.canvas;
+}
+
+// Cached 64x64 crisp soft white pinpoint-star glow sprite for 60fps starry-night rendering
 let starPointSpriteCanvas = null;
 function getStarPointSprite() {
   if (starPointSpriteCanvas) return starPointSpriteCanvas;
   const c = document.createElement('canvas');
-  c.width = 32;
-  c.height = 32;
+  c.width = 64;
+  c.height = 64;
   const sctx = c.getContext('2d');
-  const g = sctx.createRadialGradient(16, 16, 0.5, 16, 16, 15);
+  const g = sctx.createRadialGradient(32, 32, 1, 32, 32, 30);
   g.addColorStop(0, 'rgba(255, 255, 255, 1)');
   g.addColorStop(0.22, 'rgba(255, 255, 255, 0.85)');
   g.addColorStop(0.5, 'rgba(224, 242, 254, 0.28)');
   g.addColorStop(1, 'rgba(224, 242, 254, 0)');
   sctx.fillStyle = g;
-  sctx.fillRect(0, 0, 32, 32);
+  sctx.fillRect(0, 0, 64, 64);
   starPointSpriteCanvas = c;
   return c;
 }
@@ -3376,22 +3511,36 @@ export function drawAnimatedStampTrail(
   },
 ) {
   if (!points || points.length < 2) return;
-  const meta = getAnimatedStampMeta(stampId);
-  const drawSize = Math.max(16, Math.min(240, Number(size) || 56));
-  const half = drawSize / 2;
+  refreshFrameBudget();
+
+  const id = normalizeStampId(stampId);
+  const meta = getAnimatedStampMeta(id);
+  const resolvedColor = resolveStampColor(id, color);
+  const drawSize = Math.max(16, Math.min(420, Number(size) || 56));
   const isStaticPaused = frameIndex < 0;
   const numSeed = Number.isFinite(Number(seed)) ? Math.floor(Number(seed)) : 1;
   const ox = Number.isFinite(Number(originX)) ? Number(originX) : 0;
   const oy = Number.isFinite(Number(originY)) ? Number(originY) : 0;
+
+  // Measure physical pixel density on screen (includes DPR, stage zoom, and Konva transform scale!)
+  let renderScale = 1;
+  if (typeof ctx.getTransform === 'function') {
+    const m = ctx.getTransform();
+    renderScale = Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) || 1;
+  }
+  const baseEffectivePx = drawSize * renderScale;
+  const numPts = Math.floor(points.length / 2);
+  // Keep direct vector reserved for focused low-count giant stamps; long trails use 224x224 HD atlas for 60fps
+  const allowDirectVector = numPts <= 8;
 
   if (meta.starryField) {
     // Randomly placed tiny white pinpoint stars that occasionally increase their light softly!
     const starSprite = getStarPointSprite();
     const tau = Math.PI * 2;
     const tFrames = isStaticPaused ? 18 : Number(frameIndex) || 0;
-    const starsPerStamp = 6;
+    const starsPerStamp = drawSize >= 180 ? 10 : 6;
     const spreadR = drawSize * 0.62;
-    const baseScale = Math.max(0.75, Math.min(1.65, drawSize / 56));
+    const baseScale = Math.max(0.75, Math.min(2.1, drawSize / 56));
 
     ctx.save();
     for (let i = 0; i < points.length; i += 2) {
@@ -3452,9 +3601,7 @@ export function drawAnimatedStampTrail(
     return;
   }
 
-  const sheet = getStampSpriteSheet(stampId, color);
-
-  if (stampId === 'lightning' && !isStaticPaused) {
+  if (id === 'lightning' && !isStaticPaused) {
     // Realistic intermittent storm rhythm: mostly calm/empty sky, then sudden blue-white double-strike!
     const cycleLen = previewCycle ? STAMP_FRAME_COUNT : 360;
     const stride = previewCycle ? 47 : 107;
@@ -3462,21 +3609,16 @@ export function drawAnimatedStampTrail(
     for (let i = 0, idx = 0; i < points.length; i += 2, idx++) {
       const slot = (baseCycle + idx * stride) % cycleLen;
       if (slot >= 24) continue; // Empty sky between strikes!
-      const sx = (slot % STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
-      const sy = Math.floor(slot / STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
-      const x = points[i];
-      const y = points[i + 1];
-      ctx.drawImage(
-        sheet,
-        sx,
-        sy,
-        STAMP_FRAME_SIZE,
-        STAMP_FRAME_SIZE,
-        x - half,
-        y - half,
-        drawSize,
-        drawSize,
-      );
+      drawAdaptiveStampFrame(ctx, {
+        id,
+        resolvedColor,
+        fi: slot,
+        cx: points[i],
+        cy: points[i + 1],
+        dSize: drawSize,
+        effectivePx: baseEffectivePx,
+        allowDirectVector,
+      });
     }
     return;
   }
@@ -3509,24 +3651,20 @@ export function drawAnimatedStampTrail(
       const by = y + Math.sin(dir) * travel + Math.cos(dir) * wobble;
 
       const fi = isStaticPaused ? 0 : (baseFrame + Math.floor(phaseOff * STAMP_FRAME_COUNT)) % STAMP_FRAME_COUNT;
-      const sx = (fi % STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
-      const sy = Math.floor(fi / STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
       const dSize = drawSize * scaleJitter;
-      const dHalf = dSize / 2;
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.drawImage(
-        sheet,
-        sx,
-        sy,
-        STAMP_FRAME_SIZE,
-        STAMP_FRAME_SIZE,
-        bx - dHalf,
-        by - dHalf,
+      drawAdaptiveStampFrame(ctx, {
+        id,
+        resolvedColor,
+        fi,
+        cx: bx,
+        cy: by,
         dSize,
-        dSize,
-      );
+        effectivePx: dSize * renderScale,
+        allowDirectVector,
+      });
       ctx.restore();
     }
     return;
@@ -3537,7 +3675,7 @@ export function drawAnimatedStampTrail(
 
     if (hasDragDirection) {
       // Connected realistic woody tree branch along dragged path with animated leaves/spruce boughs sprouting organically!
-      const isPine = stampId === 'leaf-pine';
+      const isPine = id === 'leaf-pine';
       const spine = buildSmoothBranchSpine(points);
       const totalLen = spine.length > 0 ? spine[spine.length - 1].s : 0;
 
@@ -3565,27 +3703,21 @@ export function drawAnimatedStampTrail(
           return {x, y, ang, t: totalLen > 0 ? clamped / totalLen : 0};
         };
 
+        // Branches render many leaves -> use HD/SD sprite atlas so whole trees stay 60fps even at huge sizes
         const blitLeaf = (cx, cy, rot, scaleMul, phaseOff) => {
           const fi = isStaticPaused ? 0 : (baseFrame + phaseOff) % STAMP_FRAME_COUNT;
-          const sx = (fi % STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
-          const sy = Math.floor(fi / STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
           const dSize = drawSize * scaleMul;
-          const dHalf = dSize / 2;
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(rot);
-          ctx.drawImage(
-            sheet,
-            sx,
-            sy,
-            STAMP_FRAME_SIZE,
-            STAMP_FRAME_SIZE,
-            -dHalf,
-            -dHalf,
+          drawAdaptiveStampFrame(ctx, {
+            id,
+            resolvedColor,
+            fi,
+            cx,
+            cy,
             dSize,
-            dSize,
-          );
-          ctx.restore();
+            rot,
+            effectivePx: dSize * renderScale,
+            allowDirectVector: false,
+          });
         };
 
         if (isPine) {
@@ -3708,47 +3840,35 @@ export function drawAnimatedStampTrail(
       const scaleJitter = 0.9 + (((h >>> 16) & 0xff) / 255) * 0.2;
       const phaseOffset = (h >>> 24) % STAMP_FRAME_COUNT;
       const fi = isStaticPaused ? 0 : (baseFrame + phaseOffset) % STAMP_FRAME_COUNT;
-      const sx = (fi % STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
-      const sy = Math.floor(fi / STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
       const dSize = drawSize * scaleJitter;
-      const dHalf = dSize / 2;
 
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rot);
-      ctx.drawImage(
-        sheet,
-        sx,
-        sy,
-        STAMP_FRAME_SIZE,
-        STAMP_FRAME_SIZE,
-        -dHalf,
-        -dHalf,
+      drawAdaptiveStampFrame(ctx, {
+        id,
+        resolvedColor,
+        fi,
+        cx: x,
+        cy: y,
         dSize,
-        dSize,
-      );
-      ctx.restore();
+        rot,
+        effectivePx: dSize * renderScale,
+        allowDirectVector,
+      });
     }
     return;
   }
 
   for (let i = 0, idx = 0; i < points.length; i += 2, idx++) {
-    const x = points[i];
-    const y = points[i + 1];
     const fi = isStaticPaused ? 0 : (baseFrame + idx * 17) % STAMP_FRAME_COUNT;
-    const sx = (fi % STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
-    const sy = Math.floor(fi / STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
-    ctx.drawImage(
-      sheet,
-      sx,
-      sy,
-      STAMP_FRAME_SIZE,
-      STAMP_FRAME_SIZE,
-      x - half,
-      y - half,
-      drawSize,
-      drawSize,
-    );
+    drawAdaptiveStampFrame(ctx, {
+      id,
+      resolvedColor,
+      fi,
+      cx: points[i],
+      cy: points[i + 1],
+      dSize: drawSize,
+      effectivePx: baseEffectivePx,
+      allowDirectVector,
+    });
   }
 }
 

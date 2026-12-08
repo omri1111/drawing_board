@@ -371,6 +371,8 @@ export function resetNodeAnimationPose(node) {
     scaleY: 1,
   });
 
+  animPart.setAttr('animPauseOffsetSec', 0);
+
   const rig = animPart.getAttr('rigParts');
   if (rig) {
     rig.body.setAttrs({y: 140, rotation: 0, scaleX: 1, scaleY: 1});
@@ -383,7 +385,15 @@ export function resetNodeAnimationPose(node) {
   }
 }
 
-export function applyNodeAnimationFrame(node, obj, elapsedSec, isPlaying, isDragging) {
+export function applyNodeAnimationFrame(
+  node,
+  obj,
+  elapsedSec,
+  isPlaying,
+  isDragging,
+  isPausedHold = false,
+  dt = 0,
+) {
   const animPart = node.getAttr('animPart');
   if (!animPart) return false;
 
@@ -393,6 +403,14 @@ export function applyNodeAnimationFrame(node, obj, elapsedSec, isPlaying, isDrag
       resetNodeAnimationPose(node);
       animPart.setAttr('isDirtyAnim', false);
       return true;
+    }
+    return false;
+  }
+
+  if (isPausedHold) {
+    if (dt > 0) {
+      const prevOffset = animPart.getAttr('animPauseOffsetSec') || 0;
+      animPart.setAttr('animPauseOffsetSec', prevOffset + dt);
     }
     return false;
   }
@@ -408,7 +426,8 @@ export function applyNodeAnimationFrame(node, obj, elapsedSec, isPlaying, isDrag
   for (let i = 0; i < obj.id.length; i++) {
     phase += obj.id.charCodeAt(i);
   }
-  const t = elapsedSec + (phase % 17) * 0.23;
+  const pauseOffset = animPart.getAttr('animPauseOffsetSec') || 0;
+  const t = elapsedSec - pauseOffset + (phase % 17) * 0.23;
 
   let dx = 0;
   let dy = 0;

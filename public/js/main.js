@@ -43,10 +43,10 @@ const PALETTE = [
 ];
 
 const SIZE_CONFIG = {
-  brush: {min: 2, max: 96, step: 1, label: 'Размер кисти'},
+  brush: {min: 2, max: 200, step: 1, label: 'Размер кисти'},
   eraser: {min: 8, max: 80, step: 2, label: 'Размер ластика'},
   text: {min: 16, max: 84, step: 2, label: 'Размер текста'},
-  stamp: {min: 20, max: 220, step: 4, label: 'Размер фигуры'},
+  stamp: {min: 20, max: 400, step: 5, label: 'Размер фигуры'},
 };
 
 const LINE_STYLE_LABELS = {
@@ -165,6 +165,8 @@ function init() {
   const syncStatusEl = document.getElementById('sync-status');
   const syncStatusTextEl = document.getElementById('sync-status-text');
 
+  const btnFileMenuToggle = document.getElementById('btn-file-menu-toggle');
+  const fileMenuPopover = document.getElementById('file-menu-popover');
   const btnNewBoardBlack = document.getElementById('btn-new-board-black');
   const btnNewBoardWhite = document.getElementById('btn-new-board-white');
   const btnSaveBoard = document.getElementById('btn-save-board');
@@ -193,6 +195,7 @@ function init() {
   const pausedBanner = document.getElementById('paused-banner');
   const teacherPausedNotice = document.getElementById('teacher-paused-notice');
   const toolsPanel = document.getElementById('tools-panel');
+  const toolsResizeHandle = document.getElementById('tools-resize-handle');
   const galleryPanel = document.getElementById('gallery-panel');
   const galleryResizeHandle = document.getElementById('gallery-resize-handle');
   const drawerBackdrop = document.getElementById('drawer-backdrop');
@@ -206,10 +209,15 @@ function init() {
   const stampSizeReadoutEl = document.getElementById('stamp-size-readout');
   const stampGapGroupEl = document.getElementById('stamp-gap-group');
   const stampLibraryGridEl = document.getElementById('stamp-library-grid');
+  const btnStampColorPicker = document.getElementById('btn-stamp-color-picker');
+  const stampColorDotEl = document.getElementById('stamp-color-dot');
+  const stampColorNameEl = document.getElementById('stamp-color-name');
+  const stampQuickColorsEl = document.getElementById('stamp-quick-colors');
 
   const drawControlsSectionEl = document.getElementById('draw-controls-section');
   const colorSectionEl = document.getElementById('color-section');
   const btnColorPicker = document.getElementById('btn-color-picker');
+  const btnColorDotEl = document.getElementById('btn-color-dot');
   const btnTexturePicker = document.getElementById('btn-texture-picker');
   const colorSwatchesEl = document.getElementById('color-swatches');
 
@@ -262,6 +270,9 @@ function init() {
   const tileScaleGroupEl = document.getElementById('tile-scale-group');
 
   const selectionBar = document.getElementById('selection-bar');
+  const selectionCountWrap = document.getElementById('selection-count-wrap');
+  const selectionCountLabel = document.getElementById('selection-count-label');
+  const selectionLayerWrap = document.getElementById('selection-layer-wrap');
   const selectionAnimWrap = document.getElementById('selection-anim-wrap');
   const selectionAnimGroup = document.getElementById('selection-anim-group');
   const btnSelUp = document.getElementById('btn-sel-up');
@@ -316,7 +327,7 @@ function init() {
   const isCompactViewport = () => window.innerWidth <= 1280;
   if (isMobileViewport() || isCompactViewport()) {
     galleryPanel.classList.add('is-collapsed');
-    btnToggleGallery.setAttribute('aria-expanded', 'false');
+    btnToggleGallery?.setAttribute('aria-expanded', 'false');
   }
 
   const GALLERY_WIDTH_KEY = 'drawlearn.galleryWidth';
@@ -347,9 +358,41 @@ function init() {
     /* ignore */
   }
 
+  const TOOLS_WIDTH_KEY = 'drawlearn.toolsWidth';
+  const toolsMinWidth = 176;
+  const toolsMaxWidth = () =>
+    Math.max(toolsMinWidth, Math.min(390, Math.floor(window.innerWidth * 0.36)));
+
+  function applyToolsWidth(px) {
+    const width = Math.max(toolsMinWidth, Math.min(toolsMaxWidth(), Math.round(px)));
+    const scale = Math.max(0.84, Math.min(1.42, width / 248));
+    toolsPanel.style.width = `${width}px`;
+    toolsPanel.style.minWidth = `${toolsMinWidth}px`;
+    toolsPanel.style.maxWidth = `${toolsMaxWidth()}px`;
+    document.documentElement.style.setProperty('--tools-width', `${width}px`);
+    document.documentElement.style.setProperty('--tools-scale', scale.toFixed(3));
+    try {
+      localStorage.setItem(TOOLS_WIDTH_KEY, String(width));
+    } catch {
+      /* ignore */
+    }
+    return width;
+  }
+
+  try {
+    const savedToolsWidth = Number(localStorage.getItem(TOOLS_WIDTH_KEY));
+    if (!isMobileViewport() && Number.isFinite(savedToolsWidth) && savedToolsWidth >= toolsMinWidth) {
+      applyToolsWidth(savedToolsWidth);
+    }
+  } catch {
+    /* ignore */
+  }
+
   let board = null;
   let pendingSaveThumbnail = '';
   let studioOpen = false;
+  let fileMenuOpen = false;
+  let lastDrawingTool = 'pen';
   let studioLoop = null;
   let focusPulseTimer = null;
   let rightPanelMode = 'stickers'; // 'stickers' | 'stamps'
@@ -357,10 +400,82 @@ function init() {
   let studioPaintTab = 'color'; // 'color' | 'texture'
   let prevBrushSizeBeforeTexture = null;
 
+  function positionFileMenu() {
+    if (!fileMenuPopover || !btnFileMenuToggle) return;
+    const trigRect = btnFileMenuToggle.getBoundingClientRect();
+    const panelRect = toolsPanel?.getBoundingClientRect() || trigRect;
+    const popRect = fileMenuPopover.getBoundingClientRect();
+    const margin = 10;
+
+    let left = panelRect.right + 10;
+    if (left + popRect.width > window.innerWidth - margin) {
+      left = Math.max(margin, trigRect.left);
+    }
+    let top = trigRect.top;
+    if (top + popRect.height > window.innerHeight - margin) {
+      top = Math.max(margin, window.innerHeight - popRect.height - margin);
+    }
+    fileMenuPopover.style.left = `${Math.round(left)}px`;
+    fileMenuPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  function closeFileMenu({restoreTool = false} = {}) {
+    if (fileMenuOpen) {
+      fileMenuOpen = false;
+      fileMenuPopover?.classList.add('is-hidden');
+      btnFileMenuToggle?.classList.remove('is-open');
+      btnFileMenuToggle?.setAttribute('aria-expanded', 'false');
+    }
+    if (restoreTool && board && lastDrawingTool && board.tool !== lastDrawingTool) {
+      setActiveTool(lastDrawingTool);
+    }
+  }
+
+  function openFileMenu() {
+    if (!fileMenuPopover || !btnFileMenuToggle) return;
+    closeStyleStudio();
+    fileMenuOpen = true;
+    fileMenuPopover.classList.remove('is-hidden');
+    btnFileMenuToggle.classList.add('is-open');
+    btnFileMenuToggle.setAttribute('aria-expanded', 'true');
+    positionFileMenu();
+  }
+
+  function toggleFileMenu() {
+    if (fileMenuOpen) {
+      closeFileMenu();
+    } else {
+      openFileMenu();
+    }
+  }
+
+  btnFileMenuToggle?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleFileMenu();
+  });
+
+  // Clicking on the drawing area or anywhere outside closes the expanding file menu
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!fileMenuOpen) return;
+      const target = e.target;
+      if (
+        fileMenuPopover?.contains(target) ||
+        btnFileMenuToggle?.contains(target)
+      ) {
+        return;
+      }
+      closeFileMenu();
+    },
+    true,
+  );
+
   const studioTriggers = [
     brushPreviewBoxEl,
     btnColorPicker,
     btnTexturePicker,
+    btnStampColorPicker,
   ].filter(Boolean);
 
   function syncStudioPaintTabUi() {
@@ -414,6 +529,7 @@ function init() {
 
   function openStyleStudio(triggerEl = null, focusAreaEl = null, initialTab = null) {
     if (!styleStudioBackdrop) return;
+    closeFileMenu();
     if (isMobileViewport()) {
       closeMobileDrawers();
     }
@@ -476,6 +592,7 @@ function init() {
 
   window.addEventListener('resize', () => {
     studioLoop?.refreshNow();
+    if (fileMenuOpen) positionFileMenu();
   });
 
   // Sync engine
@@ -538,6 +655,9 @@ function init() {
     },
     onToolAutoSwitch(nextTool) {
       setActiveTool(nextTool);
+    },
+    onAnimationsPlayingChange(playing) {
+      updateAnimPlayUi(playing);
     },
     onToast(msg) {
       showToast(msg);
@@ -726,6 +846,19 @@ function init() {
     btnColorPicker?.classList.toggle('is-highlighted', !isTextureActive);
     btnTexturePicker?.classList.toggle('is-highlighted', isTextureActive);
 
+    if (btnColorDotEl) {
+      btnColorDotEl.style.backgroundColor = board.color;
+    }
+    if (stampColorDotEl) {
+      stampColorDotEl.style.backgroundColor = board.color;
+    }
+    if (stampColorNameEl) {
+      stampColorNameEl.textContent = colorName;
+    }
+    if (btnStampColorPicker) {
+      btnStampColorPicker.title = `Изменить цвет живых фигур (сейчас: ${colorName})`;
+    }
+
     if (btnTexturePicker) {
       const texSummary = tileMeta
         ? `Текстура: ${tileMeta.name} (${tileStyleLbl})`
@@ -771,6 +904,26 @@ function init() {
         setActiveColor(c.hex);
       });
       colorSwatchesEl.appendChild(btn);
+    }
+
+    if (stampQuickColorsEl) {
+      stampQuickColorsEl.innerHTML = '';
+      for (const c of PALETTE) {
+        const active = c.hex.toLowerCase() === board.color.toLowerCase();
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `stamp-quick-swatch${active ? ' is-active' : ''}`;
+        btn.style.backgroundColor = c.hex;
+        btn.title = c.name;
+        btn.setAttribute('aria-label', `Цвет живой фигуры: ${c.name}`);
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', String(active));
+        btn.dataset.hex = c.hex;
+        btn.addEventListener('click', () => {
+          setActiveColor(c.hex);
+        });
+        stampQuickColorsEl.appendChild(btn);
+      }
     }
   }
 
@@ -833,6 +986,13 @@ function init() {
         btn.dataset.hex.toLowerCase() === board.color.toLowerCase();
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-checked', String(active));
+    }
+    if (stampQuickColorsEl) {
+      for (const btn of stampQuickColorsEl.querySelectorAll('.stamp-quick-swatch')) {
+        const active = btn.dataset.hex.toLowerCase() === board.color.toLowerCase();
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
     }
     updatePaletteTriggerTooltip();
   }
@@ -1123,6 +1283,10 @@ function init() {
 
   btnColorPicker?.addEventListener('click', () => {
     toggleStyleStudio(btnColorPicker, studioColorArea, 'color');
+  });
+
+  btnStampColorPicker?.addEventListener('click', () => {
+    toggleStyleStudio(btnStampColorPicker, studioColorArea, 'color');
   });
 
   btnTexturePicker?.addEventListener('click', () => {
@@ -1482,7 +1646,7 @@ function init() {
         drawerBackdrop.classList.remove('is-hidden');
       }
       galleryPanel.classList.remove('is-collapsed');
-      btnToggleGallery.setAttribute('aria-expanded', 'true');
+      btnToggleGallery?.setAttribute('aria-expanded', 'true');
     }
 
     const panelVisible = !galleryPanel.classList.contains('is-collapsed');
@@ -1495,6 +1659,16 @@ function init() {
   }
 
   btnOpenGalleryTool?.addEventListener('click', () => {
+    const collapsed = galleryPanel.classList.contains('is-collapsed');
+    if (!collapsed && rightPanelMode === 'stickers') {
+      galleryPanel.classList.add('is-collapsed');
+      btnToggleGallery?.setAttribute('aria-expanded', 'false');
+      btnOpenGalleryTool?.classList.remove('is-active');
+      if (isMobileViewport()) {
+        drawerBackdrop.classList.add('is-hidden');
+      }
+      return;
+    }
     setRightPanelMode('stickers', {openPanel: true});
   });
 
@@ -1504,7 +1678,7 @@ function init() {
 
   btnCloseStampLibrary?.addEventListener('click', () => {
     galleryPanel.classList.add('is-collapsed');
-    btnToggleGallery.setAttribute('aria-expanded', 'false');
+    btnToggleGallery?.setAttribute('aria-expanded', 'false');
     btnOpenGalleryTool?.classList.remove('is-active');
     stampLibraryLoop?.stop();
     if (isMobileViewport()) {
@@ -1514,6 +1688,8 @@ function init() {
 
   function setActiveTool(tool) {
     closeStyleStudio();
+    closeFileMenu();
+    lastDrawingTool = tool;
     board.setTool(tool);
     for (const btn of document.querySelectorAll('.tool-btn')) {
       btn.classList.toggle('is-active', btn.dataset.tool === tool);
@@ -1529,13 +1705,12 @@ function init() {
       tool === 'text';
     const showColor =
       tool === 'pen' ||
-      tool === 'stamp' ||
       tool === 'line' ||
       tool === 'rect' ||
       tool === 'ellipse' ||
       tool === 'fill' ||
       tool === 'text';
-    const showControlsSection = showColor || tool === 'eraser';
+    const showControlsSection = showColor || showSizes;
 
     drawControlsSectionEl?.classList.toggle('is-hidden', !showControlsSection);
     colorSectionEl?.classList.toggle('is-hidden', !showColor);
@@ -1591,12 +1766,35 @@ function init() {
   // ============================================
   // Selection Contextual Bar
   // ============================================
-  function renderSelectionBar(obj) {
-    if (!obj || !sync.canEdit()) {
+  function renderSelectionBar(selection) {
+    if (!selection || !sync.canEdit()) {
       selectionBar.classList.add('is-hidden');
       return;
     }
     selectionBar.classList.remove('is-hidden');
+
+    if (selection.isMultiSelection || selection.isAreaSelection) {
+      const count = selection.count || 0;
+      if (selectionCountWrap && selectionCountLabel) {
+        selectionCountWrap.classList.remove('is-hidden');
+        selectionCountLabel.textContent =
+          count > 0 ? `Выбрано: ${count}` : 'Выделенная область';
+      }
+      selectionAnimWrap?.classList.add('is-hidden');
+      selectionLayerWrap?.classList.add('is-hidden');
+      btnSelUp?.classList.add('is-hidden');
+      btnSelDown?.classList.add('is-hidden');
+      btnSelDup?.classList.toggle('is-hidden', count === 0);
+      return;
+    }
+
+    const obj = selection;
+    selectionCountWrap?.classList.add('is-hidden');
+    selectionLayerWrap?.classList.remove('is-hidden');
+    btnSelUp?.classList.remove('is-hidden');
+    btnSelDown?.classList.remove('is-hidden');
+    btnSelDup?.classList.remove('is-hidden');
+
     for (const btn of selectionBar.querySelectorAll('[data-layer-move]')) {
       btn.classList.toggle('is-active', btn.dataset.layerMove === obj.layer);
     }
@@ -1679,10 +1877,11 @@ function init() {
 
   function closeMobileDrawers() {
     closeStyleStudio();
+    closeFileMenu();
     toolsPanel.classList.remove('is-open');
     if (isMobileViewport()) {
       galleryPanel.classList.add('is-collapsed');
-      btnToggleGallery.setAttribute('aria-expanded', 'false');
+      btnToggleGallery?.setAttribute('aria-expanded', 'false');
       stampLibraryLoop?.stop();
     }
     drawerBackdrop.classList.add('is-hidden');
@@ -1697,9 +1896,8 @@ function init() {
     }
   });
 
-  btnToggleGallery.addEventListener('click', () => {
+  btnToggleGallery?.addEventListener('click', () => {
     const collapsed = galleryPanel.classList.contains('is-collapsed');
-    // If the right panel is open showing Animated Shapes, clicking Stickers switches it back to Stickers
     if (!collapsed && rightPanelMode === 'stamps') {
       setRightPanelMode('stickers', {openPanel: true});
       return;
@@ -1709,7 +1907,7 @@ function init() {
       setRightPanelMode('stickers', {openPanel: true});
     } else {
       galleryPanel.classList.add('is-collapsed');
-      btnToggleGallery.setAttribute('aria-expanded', 'false');
+      btnToggleGallery?.setAttribute('aria-expanded', 'false');
       btnOpenGalleryTool?.classList.remove('is-active');
       stampLibraryLoop?.stop();
       if (isMobileViewport()) {
@@ -1720,7 +1918,7 @@ function init() {
 
   btnCloseGallery.addEventListener('click', () => {
     galleryPanel.classList.add('is-collapsed');
-    btnToggleGallery.setAttribute('aria-expanded', 'false');
+    btnToggleGallery?.setAttribute('aria-expanded', 'false');
     btnOpenGalleryTool?.classList.remove('is-active');
     stampLibraryLoop?.stop();
     if (isMobileViewport()) {
@@ -1798,11 +1996,93 @@ function init() {
   });
 
   window.addEventListener('resize', () => {
-    if (galleryPanel.classList.contains('is-collapsed')) return;
-    const current = Number.parseFloat(
-      galleryPanel.style.width || getComputedStyle(galleryPanel).width,
-    );
-    if (Number.isFinite(current)) applyGalleryWidth(current);
+    if (!galleryPanel.classList.contains('is-collapsed')) {
+      const current = Number.parseFloat(
+        galleryPanel.style.width || getComputedStyle(galleryPanel).width,
+      );
+      if (Number.isFinite(current)) applyGalleryWidth(current);
+    }
+    if (!isMobileViewport()) {
+      const currentTools = Number.parseFloat(
+        toolsPanel.style.width || getComputedStyle(toolsPanel).width,
+      );
+      if (Number.isFinite(currentTools)) applyToolsWidth(currentTools);
+    } else {
+      toolsPanel.style.width = '';
+      toolsPanel.style.minWidth = '';
+      toolsPanel.style.maxWidth = '';
+      document.documentElement.style.setProperty('--tools-scale', '1');
+    }
+  });
+
+  // Desktop resizable left tools menu handle (drag right edge to scale menu & icon sizes)
+  let toolsResizePointerId = null;
+  let toolsResizeRaf = 0;
+  let toolsResizeNextX = 0;
+
+  function flushToolsResize() {
+    toolsResizeRaf = 0;
+    if (toolsResizePointerId == null) return;
+    const panelLeft = toolsPanel.getBoundingClientRect().left;
+    applyToolsWidth(toolsResizeNextX - panelLeft);
+    updateBrushPreview();
+    studioLoop?.refreshNow();
+  }
+
+  function onToolsResizeMove(e) {
+    if (toolsResizePointerId == null || e.pointerId !== toolsResizePointerId) return;
+    toolsResizeNextX = e.clientX;
+    if (!toolsResizeRaf) {
+      toolsResizeRaf = requestAnimationFrame(flushToolsResize);
+    }
+  }
+
+  function stopToolsResize(e) {
+    if (toolsResizePointerId == null) return;
+    if (e && e.pointerId !== toolsResizePointerId) return;
+    const pointerId = toolsResizePointerId;
+    if (toolsResizeRaf) {
+      cancelAnimationFrame(toolsResizeRaf);
+      toolsResizeRaf = 0;
+    }
+    const panelLeft = toolsPanel.getBoundingClientRect().left;
+    applyToolsWidth(toolsResizeNextX - panelLeft);
+    updateBrushPreview();
+    studioLoop?.refreshNow();
+    toolsResizePointerId = null;
+    toolsResizeHandle?.classList.remove('is-dragging');
+    document.body.classList.remove('is-resizing-tools');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+    document.removeEventListener('pointermove', onToolsResizeMove, true);
+    document.removeEventListener('pointerup', stopToolsResize, true);
+    document.removeEventListener('pointercancel', stopToolsResize, true);
+    try {
+      toolsResizeHandle?.releasePointerCapture?.(pointerId);
+    } catch {
+      /* already released */
+    }
+  }
+
+  toolsResizeHandle?.addEventListener('pointerdown', (e) => {
+    if (isMobileViewport()) return;
+    if (e.button != null && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    toolsResizePointerId = e.pointerId;
+    toolsResizeNextX = e.clientX;
+    toolsResizeHandle.classList.add('is-dragging');
+    document.body.classList.add('is-resizing-tools');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    try {
+      toolsResizeHandle.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    document.addEventListener('pointermove', onToolsResizeMove, true);
+    document.addEventListener('pointerup', stopToolsResize, true);
+    document.addEventListener('pointercancel', stopToolsResize, true);
   });
 
   // ============================================
@@ -1979,8 +2259,14 @@ function init() {
     openModal(modalClear);
   }
 
-  btnNewBoardBlack?.addEventListener('click', () => openNewPageConfirm('#000000'));
-  btnNewBoardWhite?.addEventListener('click', () => openNewPageConfirm('#ffffff'));
+  btnNewBoardBlack?.addEventListener('click', () => {
+    closeFileMenu({restoreTool: true});
+    openNewPageConfirm('#000000');
+  });
+  btnNewBoardWhite?.addEventListener('click', () => {
+    closeFileMenu({restoreTool: true});
+    openNewPageConfirm('#ffffff');
+  });
 
   btnConfirmClear?.addEventListener('click', () => {
     if (!isTeacher) return;
@@ -1997,6 +2283,9 @@ function init() {
       }
     }
     closeModal(modalClear);
+    if (lastDrawingTool && board.tool !== lastDrawingTool) {
+      setActiveTool(lastDrawingTool);
+    }
     showToast(
       targetBg.toLowerCase() === '#ffffff'
         ? 'Открыт новый белый лист'
@@ -2006,6 +2295,7 @@ function init() {
 
   // Export Board as JPG
   btnExportJpg?.addEventListener('click', () => {
+    closeFileMenu({restoreTool: true});
     closeStyleStudio();
     const ok = board.exportBoardAsJpg(formatExportFilename(session.student));
     showToast(ok ? 'Доска сохранена как JPG' : 'Не удалось сохранить JPG');
@@ -2013,6 +2303,7 @@ function init() {
 
   // Save Current Board Modal (per-student)
   btnSaveBoard?.addEventListener('click', () => {
+    closeFileMenu({restoreTool: true});
     if (!sync.canEdit()) {
       showToast('Рисование приостановлено учителем');
       return;
@@ -2221,6 +2512,7 @@ function init() {
   }
 
   btnLoadBoard?.addEventListener('click', () => {
+    closeFileMenu({restoreTool: true});
     if (!sync.canEdit()) {
       showToast('Рисование приостановлено учителем');
       return;
@@ -2240,6 +2532,10 @@ function init() {
       tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
     if (e.key === 'Escape') {
+      if (fileMenuOpen) {
+        closeFileMenu();
+        return;
+      }
       if (studioOpen) {
         closeStyleStudio();
         return;
@@ -2279,7 +2575,7 @@ function init() {
     }
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (board.selectedId && sync.canEdit()) {
+      if (board.hasSelection() && sync.canEdit()) {
         e.preventDefault();
         board.deleteSelected();
       }

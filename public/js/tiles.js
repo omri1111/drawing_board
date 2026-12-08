@@ -14,6 +14,41 @@ export const TILE_STYLES = [
 
 export const FILL_TILES = [
   {
+    id: 'rainbow',
+    name: 'Радуга',
+    names: {en: 'rainbow', ru: 'радуга', he: 'קשת'},
+    fallbackColor: '#ec4899',
+    flatMaskColor: [214, 108, 168],
+  },
+  {
+    id: 'grass',
+    name: 'Трава',
+    names: {en: 'grass', ru: 'трава', he: 'דשא'},
+    fallbackColor: '#48b853',
+    flatMaskColor: [101, 163, 73],
+  },
+  {
+    id: 'water',
+    name: 'Вода',
+    names: {en: 'water', ru: 'вода', he: 'מים'},
+    fallbackColor: '#1da8e0',
+    flatMaskColor: [41, 152, 198],
+  },
+  {
+    id: 'fire',
+    name: 'Огонь',
+    names: {en: 'fire', ru: 'огонь', he: 'אש'},
+    fallbackColor: '#f97316',
+    flatMaskColor: [229, 98, 52],
+  },
+  {
+    id: 'sky',
+    name: 'Небо',
+    names: {en: 'sky', ru: 'небо', he: 'שמיים'},
+    fallbackColor: '#6ec6ff',
+    flatMaskColor: [113, 189, 237],
+  },
+  {
     id: 'wood',
     name: 'Дерево',
     names: {en: 'wood', ru: 'дерево', he: 'עץ'},
@@ -35,32 +70,11 @@ export const FILL_TILES = [
     flatMaskColor: [46, 160, 67],
   },
   {
-    id: 'grass',
-    name: 'Трава',
-    names: {en: 'grass', ru: 'трава', he: 'דשא'},
-    fallbackColor: '#48b853',
-    flatMaskColor: [101, 163, 73],
-  },
-  {
     id: 'flowers',
     name: 'Цветы',
     names: {en: 'flowers', ru: 'цветы', he: 'פרחים'},
     fallbackColor: '#ec4899',
     flatMaskColor: [176, 118, 148],
-  },
-  {
-    id: 'water',
-    name: 'Вода',
-    names: {en: 'water', ru: 'вода', he: 'מים'},
-    fallbackColor: '#1da8e0',
-    flatMaskColor: [41, 152, 198],
-  },
-  {
-    id: 'fire',
-    name: 'Огонь',
-    names: {en: 'fire', ru: 'огонь', he: 'אש'},
-    fallbackColor: '#f97316',
-    flatMaskColor: [229, 98, 52],
   },
   {
     id: 'lava',
@@ -112,13 +126,6 @@ export const FILL_TILES = [
     flatMaskColor: [138, 224, 238],
   },
   {
-    id: 'sky',
-    name: 'Небо',
-    names: {en: 'sky', ru: 'небо', he: 'שמיים'},
-    fallbackColor: '#6ec6ff',
-    flatMaskColor: [113, 189, 237],
-  },
-  {
     id: 'night',
     name: 'Ночь',
     names: {en: 'night sky', ru: 'ночь', he: 'לילה'},
@@ -145,13 +152,6 @@ export const FILL_TILES = [
     names: {en: 'fur', ru: 'мех', he: 'פרווה'},
     fallbackColor: '#b97a45',
     flatMaskColor: [185, 122, 69],
-  },
-  {
-    id: 'rainbow',
-    name: 'Радуга',
-    names: {en: 'rainbow', ru: 'радуга', he: 'קשת'},
-    fallbackColor: '#ec4899',
-    flatMaskColor: [214, 108, 168],
   },
 ];
 
@@ -3277,11 +3277,12 @@ export function drawDirectionalTexturedStroke(
   const tilePx = 128;
   const strip = getHorizontalTileStripCanvas(tileId, normStyle, tilePx);
   const isRainbow = tileId === 'rainbow';
-  // For rainbow, always map ALL spectrum bands across the brush width; for other textures keep crisp 1:1 grain!
-  const uScale = isRainbow ? tilePx / Math.max(48, sw * 2.2) : tilePx / 92;
+  // For rainbow, map ALL spectrum bands across the brush width; for other textures preserve 1:1 grain up to 200px!
+  const grainUnit = Math.max(92, sw);
+  const uScale = isRainbow ? tilePx / Math.max(48, sw * 2.2) : tilePx / grainUnit;
   const srcH = isRainbow
     ? tilePx
-    : Math.min(tilePx, Math.max(18, Math.round(sw * (tilePx / 92))));
+    : Math.min(tilePx, Math.max(18, Math.round(sw * (tilePx / grainUnit))));
   const srcY = (tilePx - srcH) * 0.5;
 
   // Underlay shadow/glow pass for Glow & Plastic line styles

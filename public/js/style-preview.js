@@ -562,7 +562,7 @@ export function drawStampTrailPreviewSample(canvas, {stampId, color, stampSize =
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, cssW, cssH);
 
-  const previewSize = Math.max(18, Math.min(cssH - 4, Math.round(16 + (stampSize / 220) * (cssH - 18))));
+  const previewSize = Math.max(18, Math.min(cssH - 4, Math.round(16 + (stampSize / 400) * (cssH - 18))));
   const count = cssW > 260 ? 7 : 5;
   const padX = Math.max(previewSize * 0.72, 22);
   const span = Math.max(10, cssW - padX * 2);

@@ -91,6 +91,7 @@ export class DrawingBoard {
     onSelectionChange,
     onHistoryChange,
     onToolAutoSwitch,
+    onAnimationsPlayingChange,
     onToast,
   }) {
     if (!window.Konva) {
@@ -107,22 +108,24 @@ export class DrawingBoard {
     this.onSelectionChange = onSelectionChange;
     this.onHistoryChange = onHistoryChange;
     this.onToolAutoSwitch = onToolAutoSwitch;
+    this.onAnimationsPlayingChange = onAnimationsPlayingChange;
     this.onToast = onToast;
 
     this.boardWidth = BOARD_WIDTH;
     this.boardHeight = BOARD_HEIGHT;
     this.backgroundColor = '#000000';
+    this.userCustomCamera = false;
 
     // Tool configuration
     this.tool = 'pen';
-    this.color = '#ffffff';
+    this.color = '#ff0000';
     this.paintMode = 'color'; // 'color' | 'texture'
     this.brushTexture = 'wood';
     this.brushTextureStyle = 'cartoon'; // 'realistic' | 'cartoon' | 'minecraft'
-    this.brushSize = 6;
+    this.brushSize = 5;
     this.eraserSize = 26;
     this.textSize = 36;
-    this.lineStyle = 'normal'; // 'normal' | 'glow' | 'plastic'
+    this.lineStyle = 'glow'; // 'normal' | 'glow' | 'plastic'
     this.shapeFillMode = 'none'; // 'none' | 'tint' | 'solid' | 'tile'
     this.fillMode = 'tile'; // 'tile' | 'color'
     this.fillTile = 'grass';
@@ -154,8 +157,17 @@ export class DrawingBoard {
     this.draftLastPointer = null;
 
     this.selectedId = null;
+    this.selectedIds = [];
+    this.selectionAreaRect = null;
+    this.isMarqueeSelecting = false;
+    this.marqueeStart = null;
+    this.isPointerPressed = false;
+    this.pressedIds = new Set();
     this.pendingDragId = null;
     this.activeTransformId = null;
+    this.activeTransforms = new Map();
+    this.pendingTransformCommits = new Map();
+    this.transformFlushScheduled = false;
     this.transformBeforeSnapshot = null;
     this.lastLiveEmitAt = 0;
     this.placeOffsetCounter = 0;
@@ -292,12 +304,17 @@ export class DrawingBoard {
     if (this.animatedDrawingEntries.size > 0) return true;
     for (const [id] of this.nodesById.entries()) {
       const obj = this.sync.state.objects[id];
+      const isHeld =
+        this.pressedIds.has(id) ||
+        this.pendingDragId === id ||
+        this.activeTransformId === id ||
+        this.activeTransforms.has(id);
       if (
         obj &&
         obj.type === 'sticker' &&
         obj.data?.animation &&
         obj.data.animation !== 'none' &&
-        this.selectedId !== id
+        !isHeld
       ) {
         return true;
       }
@@ -305,10 +322,31 @@ export class DrawingBoard {
     return false;
   }
 
+  isInteractionPausingAnimations() {
+    return Boolean(
+      this.isPointerPressed ||
+        this.isDrawing ||
+        this.isErasingAnimated ||
+        this.isPanning ||
+        this.isMarqueeSelecting ||
+        this.pressedIds.size > 0 ||
+        this.pendingDragId ||
+        this.activeTransformId ||
+        this.activeTransforms.size > 0,
+    );
+  }
+
+  pauseAnimationsForInteraction() {
+    if (this.animLoop?.isRunning()) {
+      this.animLoop.stop();
+    }
+  }
+
   ensureAnimLoopRunning() {
     if (
       this.animationsPlaying &&
       document.visibilityState !== 'hidden' &&
+      !this.isInteractionPausingAnimations() &&
       this.hasAnyActiveAnimations()
     ) {
       if (this.animLoop && !this.animLoop.isRunning()) {
@@ -321,7 +359,10 @@ export class DrawingBoard {
     const Konva = window.Konva;
     this.animLoop = new Konva.Animation((frame) => {
       if (!frame) return;
-      if (document.visibilityState === 'hidden') {
+      if (
+        document.visibilityState === 'hidden' ||
+        this.isInteractionPausingAnimations()
+      ) {
         this.animLoop.stop();
         return;
       }
@@ -337,16 +378,18 @@ export class DrawingBoard {
       let anyBgChanged = false;
       let anyFgChanged = false;
       let anyAnimDrawChanged = false;
+      let selectedAnimChanged = false;
       let hasAnimatedSticker = false;
 
       for (const [id, node] of this.nodesById.entries()) {
         const obj = this.sync.state.objects[id];
         if (!obj || obj.type !== 'sticker') continue;
-        const isFrozen =
-          this.selectedId === id ||
+        const isHeld =
+          this.pressedIds.has(id) ||
+          this.pendingDragId === id ||
           this.activeTransformId === id ||
-          this.pendingDragId === id;
-        if (!isFrozen && obj.data?.animation && obj.data.animation !== 'none') {
+          this.activeTransforms.has(id);
+        if (!isHeld && obj.data?.animation && obj.data.animation !== 'none') {
           hasAnimatedSticker = true;
         }
         const changed = applyNodeAnimationFrame(
@@ -354,11 +397,16 @@ export class DrawingBoard {
           obj,
           this.animElapsedSec,
           this.animationsPlaying,
-          isFrozen,
+          false,
+          isHeld,
+          this.animationsPlaying ? dt : 0,
         );
         if (changed) {
           if (obj.layer === 'bg-stickers') anyBgChanged = true;
           else anyFgChanged = true;
+          if (this.isObjectSelected(id) && !isHeld) {
+            selectedAnimChanged = true;
+          }
         }
       }
 
@@ -408,6 +456,10 @@ export class DrawingBoard {
       if (anyBgChanged) this.bgLayer.batchDraw();
       if (anyAnimDrawChanged) this.animDrawingLayer.batchDraw();
       if (anyFgChanged) this.fgLayer.batchDraw();
+      if (selectedAnimChanged && this.transformer.nodes().length > 0) {
+        this.transformer.forceUpdate();
+        this.overlayLayer.batchDraw();
+      }
 
       // Stop RAF loop cleanly when paused or when nothing is animated (0% idle CPU)
       if (
@@ -441,6 +493,10 @@ export class DrawingBoard {
       this.bgLayer.batchDraw();
       this.animDrawingLayer.batchDraw();
       this.fgLayer.batchDraw();
+      if (this.transformer.nodes().length > 0) {
+        this.transformer.forceUpdate();
+        this.overlayLayer.batchDraw();
+      }
       this.animLoop?.stop();
     }
   }
@@ -457,63 +513,33 @@ export class DrawingBoard {
       draggable: false,
     });
 
-    // 1. Paper background layer
+    // 1. Full-bleed paper background layer (seamless across 100% of available screen space)
     this.paperLayer = new Konva.Layer({listening: true});
     this.paperRect = new Konva.Rect({
       x: 0,
       y: 0,
-      width: this.boardWidth,
-      height: this.boardHeight,
+      width: Math.max(this.boardWidth, width),
+      height: Math.max(this.boardHeight, height),
       fill: this.backgroundColor,
-      cornerRadius: 8,
-      shadowColor: 'rgba(15, 23, 42, 0.22)',
-      shadowBlur: 24,
-      shadowOffsetY: 6,
-      stroke: this.backgroundColor.toLowerCase() === '#000000' ? '#334155' : '#cbd5e1',
-      strokeWidth: 1.5,
       name: 'board-paper',
     });
     this.paperLayer.add(this.paperRect);
 
-    // 2. Background stickers layer (behind drawings)
-    this.bgLayer = new Konva.Layer({
-      clipX: 0,
-      clipY: 0,
-      clipWidth: this.boardWidth,
-      clipHeight: this.boardHeight,
-    });
+    // 2. Background stickers layer (behind drawings, unclipped for full-screen drawing)
+    this.bgLayer = new Konva.Layer();
 
     // 3. Static drawing strokes/shapes/fills/eraser layer
-    this.drawingLayer = new Konva.Layer({
-      clipX: 0,
-      clipY: 0,
-      clipWidth: this.boardWidth,
-      clipHeight: this.boardHeight,
-    });
+    this.drawingLayer = new Konva.Layer();
 
     // 3b. Dedicated animated drawings layer (isolated so static strokes never repaint)
-    this.animDrawingLayer = new Konva.Layer({
-      clipX: 0,
-      clipY: 0,
-      clipWidth: this.boardWidth,
-      clipHeight: this.boardHeight,
-    });
+    this.animDrawingLayer = new Konva.Layer();
 
     // 4. Foreground stickers & text layer (above drawings)
-    this.fgLayer = new Konva.Layer({
-      clipX: 0,
-      clipY: 0,
-      clipWidth: this.boardWidth,
-      clipHeight: this.boardHeight,
-    });
+    this.fgLayer = new Konva.Layer();
 
     // 5. Local-only overlay layer (never wiped by remote updates)
     this.overlayLayer = new Konva.Layer();
     this.draftGroup = new Konva.Group({
-      clipX: 0,
-      clipY: 0,
-      clipWidth: this.boardWidth,
-      clipHeight: this.boardHeight,
       listening: false,
     });
     this.transformer = new Konva.Transformer({
@@ -536,29 +562,31 @@ export class DrawingBoard {
       },
     });
     this.transformer.on('mousedown touchstart', () => {
+      this.isPointerPressed = true;
+      this.pauseAnimationsForInteraction();
       if (!this.sync.canEdit() || this.tool !== 'select' || this.spacePanning) {
         return;
       }
-      if (this.selectedId) {
-        const selNode = this.nodesById.get(this.selectedId);
-        if (selNode) {
-          this.pendingDragId = this.selectedId;
-          const animPart = selNode.getAttr?.('animPart');
-          if (animPart?.getAttr('isDirtyAnim')) {
-            resetNodeAnimationPose(selNode);
-            animPart.setAttr('isDirtyAnim', false);
-            selNode.getLayer()?.batchDraw();
+      const ids =
+        this.selectedIds.length > 0
+          ? this.selectedIds
+          : this.selectedId
+            ? [this.selectedId]
+            : [];
+      for (const id of ids) {
+        const selNode = this.nodesById.get(id);
+        if (!selNode) continue;
+        this.pressedIds.add(id);
+        this.pendingDragId = id;
+        const drawMeta = selNode.getAttr?.('drawAnimMeta');
+        if (drawMeta && drawMeta.anim === 'wiggle') {
+          const selObj = this.sync.state.objects[id];
+          selNode.offsetX(0);
+          selNode.offsetY(0);
+          if (selObj?.transform) {
+            selNode.rotation(selObj.transform.rotation || 0);
           }
-          const drawMeta = selNode.getAttr?.('drawAnimMeta');
-          if (drawMeta && drawMeta.anim === 'wiggle') {
-            const selObj = this.sync.state.objects[this.selectedId];
-            selNode.offsetX(0);
-            selNode.offsetY(0);
-            if (selObj?.transform) {
-              selNode.rotation(selObj.transform.rotation || 0);
-            }
-            selNode.getLayer()?.batchDraw();
-          }
+          selNode.getLayer()?.batchDraw();
         }
       }
     });
@@ -570,6 +598,24 @@ export class DrawingBoard {
         this.openTextEditorForExisting(this.selectedId);
       }
     });
+    this.marqueeRect = new Konva.Rect({
+      visible: false,
+      listening: false,
+      stroke: '#2563eb',
+      strokeWidth: 2,
+      dash: [6, 4],
+      fill: 'rgba(37, 99, 235, 0.14)',
+      cornerRadius: 4,
+    });
+    this.selectionAreaBox = new Konva.Rect({
+      visible: false,
+      listening: false,
+      stroke: '#2563eb',
+      strokeWidth: 2,
+      dash: [7, 5],
+      fill: 'rgba(37, 99, 235, 0.08)',
+      cornerRadius: 4,
+    });
     this.eraseHoverBox = new Konva.Rect({
       visible: false,
       listening: false,
@@ -579,7 +625,13 @@ export class DrawingBoard {
       fill: 'rgba(239, 68, 68, 0.08)',
       cornerRadius: 6,
     });
-    this.overlayLayer.add(this.draftGroup, this.eraseHoverBox, this.transformer);
+    this.overlayLayer.add(
+      this.draftGroup,
+      this.selectionAreaBox,
+      this.marqueeRect,
+      this.eraseHoverBox,
+      this.transformer,
+    );
 
     this.stage.add(
       this.paperLayer,
@@ -611,7 +663,12 @@ export class DrawingBoard {
       if (w > 0 && h > 0) {
         this.stage.width(w);
         this.stage.height(h);
-        this.stage.batchDraw();
+        if (!this.userCustomCamera) {
+          this.fitToScreen();
+        } else {
+          this.syncPaperToViewport();
+          this.stage.batchDraw();
+        }
       }
     });
     this.resizeObserver.observe(this.containerEl);
@@ -725,7 +782,7 @@ export class DrawingBoard {
   setStampSize(px) {
     const n = Number(px);
     if (Number.isFinite(n)) {
-      this.stampSize = clamp(Math.round(n), 20, 220);
+      this.stampSize = clamp(Math.round(n), 20, 400);
     }
   }
 
@@ -891,7 +948,7 @@ export class DrawingBoard {
         (canEraseAnim && this.animatedDrawingEntries.has(id));
 
       // Avoid interrupting an active drag unless editing permission was revoked
-      if (id !== this.activeTransformId || !canEdit) {
+      if ((!this.activeTransforms.has(id) && id !== this.activeTransformId) || !canEdit) {
         if (node.draggable() !== selectable) {
           node.draggable(selectable);
         }
@@ -900,10 +957,14 @@ export class DrawingBoard {
         node.listening(shouldListen);
       }
     }
-    if (!this.activeTransformId && this.transformer.nodes().length > 0) {
+    if (
+      this.activeTransforms.size === 0 &&
+      !this.activeTransformId &&
+      this.transformer.nodes().length > 0
+    ) {
       this.transformer.update();
     }
-    if ((!canEdit || this.tool !== 'select') && this.selectedId) {
+    if ((!canEdit || this.tool !== 'select') && this.hasSelection()) {
       this.selectObject(null);
     }
   }
@@ -912,7 +973,76 @@ export class DrawingBoard {
     return this.stage.scaleX();
   }
 
+  /**
+   * Ensures `paperRect` always fills 100% of the visible stage viewport (even while zoomed/panned)
+   * and keeps `boardWidth`/`boardHeight` expanded to cover the full available screen space so
+   * users can draw, stamp, drag, and flood-fill all the way to every screen edge.
+   */
+  syncPaperToViewport() {
+    if (!this.stage || !this.paperRect) return;
+    const w = Math.max(this.stage.width(), 200);
+    const h = Math.max(this.stage.height(), 200);
+    const scale = this.stage.scaleX() || 1;
+    const visLeft = -this.stage.x() / scale;
+    const visTop = -this.stage.y() / scale;
+    const visRight = (w - this.stage.x()) / scale;
+    const visBottom = (h - this.stage.y()) / scale;
+
+    // Expand logical board bounds safely to cover full screen space for flood-fill & export
+    const targetW = clamp(Math.ceil(Math.max(this.boardWidth, visRight)), w, 3200);
+    const targetH = clamp(Math.ceil(Math.max(this.boardHeight, visBottom)), h, 2400);
+    this.boardWidth = targetW;
+    this.boardHeight = targetH;
+
+    const minX = Math.min(0, Math.floor(visLeft) - 8);
+    const minY = Math.min(0, Math.floor(visTop) - 8);
+    const maxX = Math.max(this.boardWidth, Math.ceil(visRight) + 8);
+    const maxY = Math.max(this.boardHeight, Math.ceil(visBottom) + 8);
+
+    this.paperRect.setAttrs({
+      x: minX,
+      y: minY,
+      width: Math.max(100, maxX - minX),
+      height: Math.max(100, maxY - minY),
+    });
+  }
+
+  /**
+   * Estimates the outer extent of existing objects on the board so saved/remote drawings
+   * created on a larger monitor still fit completely when opened on a smaller viewport.
+   */
+  getContentExtent() {
+    let maxX = 0;
+    let maxY = 0;
+    const objects = Object.values(this.sync?.state?.objects || {});
+    for (const obj of objects) {
+      if (!obj || obj.type === 'fill') continue;
+      const t = obj.transform || {x: 0, y: 0, scaleX: 1, scaleY: 1};
+      const ox = Number(t.x) || 0;
+      const oy = Number(t.y) || 0;
+      const sx = Math.abs(Number(t.scaleX) || 1);
+      const sy = Math.abs(Number(t.scaleY) || 1);
+      const d = obj.data || {};
+      if (Array.isArray(d.points) && d.points.length >= 2) {
+        const pad = Number(d.size) || Number(obj.style?.strokeWidth) || 24;
+        for (let i = 0; i < d.points.length; i += 2) {
+          const px = ox + d.points[i] * sx + pad;
+          const py = oy + d.points[i + 1] * sy + pad;
+          if (px > maxX) maxX = px;
+          if (py > maxY) maxY = py;
+        }
+      } else {
+        const w = (Number(d.width) || 160) * sx;
+        const h = (Number(d.height) || 160) * sy;
+        if (ox + w > maxX) maxX = ox + w;
+        if (oy + h > maxY) maxY = oy + h;
+      }
+    }
+    return {maxX, maxY};
+  }
+
   setZoom(nextScale, anchorScreenPoint = null) {
+    this.userCustomCamera = true;
     const clamped = clamp(nextScale, MIN_ZOOM, MAX_ZOOM);
     const oldScale = this.stage.scaleX();
     const center = anchorScreenPoint || {
@@ -930,6 +1060,7 @@ export class DrawingBoard {
       x: center.x - boardPoint.x * clamped,
       y: center.y - boardPoint.y * clamped,
     });
+    this.syncPaperToViewport();
     this.stage.batchDraw();
     this.onZoomChange?.(clamped);
   }
@@ -943,31 +1074,32 @@ export class DrawingBoard {
   }
 
   resetZoom() {
-    const w = this.stage.width();
-    const h = this.stage.height();
+    this.userCustomCamera = false;
     this.stage.scale({x: 1, y: 1});
-    this.stage.position({
-      x: Math.round((w - this.boardWidth) / 2),
-      y: Math.round((h - this.boardHeight) / 2),
-    });
+    this.stage.position({x: 0, y: 0});
+    this.syncPaperToViewport();
     this.stage.batchDraw();
     this.onZoomChange?.(1);
   }
 
   fitToScreen() {
+    this.userCustomCamera = false;
     const w = Math.max(this.stage.width(), 200);
     const h = Math.max(this.stage.height(), 200);
-    const pad = w < 640 ? 16 : 36;
-    const scale = clamp(
-      Math.min((w - pad * 2) / this.boardWidth, (h - pad * 2) / this.boardHeight),
-      MIN_ZOOM,
-      1.25,
-    );
+    const {maxX, maxY} = this.getContentExtent();
+
+    // If existing drawings extend beyond the current viewport, scale cleanly edge-to-edge with zero margin;
+    // otherwise use crisp 1:1 full-screen canvas filling 100% of available space from (0, 0) to (w, h).
+    let scale = 1;
+    if (maxX > w || maxY > h) {
+      scale = clamp(Math.min(w / Math.max(w, maxX), h / Math.max(h, maxY)), MIN_ZOOM, 1);
+    }
+
     this.stage.scale({x: scale, y: scale});
-    this.stage.position({
-      x: Math.round((w - this.boardWidth * scale) / 2),
-      y: Math.round((h - this.boardHeight * scale) / 2),
-    });
+    this.stage.position({x: 0, y: 0});
+    this.boardWidth = Math.max(Math.ceil(w / scale), Math.ceil(maxX));
+    this.boardHeight = Math.max(Math.ceil(h / scale), Math.ceil(maxY));
+    this.syncPaperToViewport();
     this.stage.batchDraw();
     this.onZoomChange?.(scale);
   }
@@ -1005,8 +1137,10 @@ export class DrawingBoard {
   // State Rendering & Remote Patch Application
   // ============================================
   renderFullState(state) {
-    this.boardWidth = state.settings?.boardWidth || BOARD_WIDTH;
-    this.boardHeight = state.settings?.boardHeight || BOARD_HEIGHT;
+    const stageW = Math.max(this.stage?.width() || 0, 300);
+    const stageH = Math.max(this.stage?.height() || 0, 300);
+    this.boardWidth = Math.max(state.settings?.boardWidth || 0, stageW);
+    this.boardHeight = Math.max(state.settings?.boardHeight || 0, stageH);
     this.applySettings(state.settings || {});
 
     const incomingIds = new Set(Object.keys(state.objects || {}));
@@ -1014,7 +1148,7 @@ export class DrawingBoard {
     // Remove stale nodes
     for (const [id, node] of Array.from(this.nodesById.entries())) {
       if (!incomingIds.has(id)) {
-        if (this.selectedId === id) this.selectObject(null);
+        if (this.isObjectSelected(id)) this.selectObject(null);
         if (this.hoveredEraseId === id) this.clearEraseHover();
         node.destroy();
         this.nodesById.delete(id);
@@ -1042,7 +1176,7 @@ export class DrawingBoard {
     }
 
     for (const id of deletes) {
-      if (this.selectedId === id) {
+      if (this.isObjectSelected(id)) {
         this.selectObject(null);
       }
       if (this.hoveredEraseId === id) {
@@ -1059,7 +1193,11 @@ export class DrawingBoard {
     let touchedLayers = false;
     for (const obj of upserts) {
       // Do not overwrite an object the local user is actively dragging/resizing
-      if (obj.id === this.activeTransformId || obj.id === this.pendingDragId) {
+      if (
+        obj.id === this.activeTransformId ||
+        this.activeTransforms.has(obj.id) ||
+        obj.id === this.pendingDragId
+      ) {
         continue;
       }
 
@@ -1077,16 +1215,18 @@ export class DrawingBoard {
       this.reorderAllLayers();
     }
 
-    if (this.selectedId && !this.activeTransformId) {
-      const selNode = this.nodesById.get(this.selectedId);
-      if (selNode && this.sync.canEdit()) {
-        const curNodes = this.transformer.nodes();
-        if (curNodes.length !== 1 || curNodes[0] !== selNode) {
-          this.transformer.nodes([selNode]);
-        } else {
-          this.transformer.forceUpdate();
-        }
-      } else {
+    if (
+      this.selectedIds.length > 0 &&
+      this.activeTransforms.size === 0 &&
+      !this.activeTransformId
+    ) {
+      const liveNodes = this.selectedIds
+        .map((id) => this.nodesById.get(id))
+        .filter(Boolean);
+      if (liveNodes.length > 0 && this.sync.canEdit()) {
+        this.transformer.nodes(liveNodes);
+        this.transformer.forceUpdate();
+      } else if (!this.selectionAreaRect) {
         this.selectObject(null);
       }
     }
@@ -1121,9 +1261,8 @@ export class DrawingBoard {
     if (settings.backgroundColor) {
       this.backgroundColor = settings.backgroundColor;
       this.paperRect.fill(this.backgroundColor);
-      this.paperRect.stroke(
-        this.backgroundColor.toLowerCase() === '#000000' ? '#334155' : '#cbd5e1',
-      );
+      document.documentElement.style.setProperty('--board-bg', this.backgroundColor);
+      this.syncPaperToViewport();
       this.paperLayer.batchDraw();
     }
     if (typeof settings.animationsPlaying === 'boolean') {
@@ -1388,7 +1527,7 @@ export class DrawingBoard {
     } else if (obj.type === 'animStampTrail') {
       const points = Array.isArray(data.points) ? data.points : [];
       const stampId = normalizeStampId(data.stampId);
-      const stampSize = clamp(Number(data.size) || 56, 16, 240);
+      const stampSize = clamp(Number(data.size) || 56, 16, 420);
       const stampColor = style.color || style.stroke || '#000000';
       const half = stampSize / 2;
       const hitRadius = Math.max(12, stampSize * 0.45);
@@ -1475,16 +1614,26 @@ export class DrawingBoard {
       });
       node = shape;
     } else if (obj.type === 'eraser') {
-      node = new Konva.Line({
-        points: Array.isArray(data.points) ? data.points : [],
-        stroke: '#000000',
-        strokeWidth: style.strokeWidth || 26,
-        tension: 0.35,
-        lineCap: 'round',
-        lineJoin: 'round',
-        globalCompositeOperation: 'destination-out',
-        listening: false,
-      });
+      if (data.rect && data.rect.width > 0 && data.rect.height > 0) {
+        node = new Konva.Rect({
+          width: data.rect.width,
+          height: data.rect.height,
+          fill: '#000000',
+          globalCompositeOperation: 'destination-out',
+          listening: false,
+        });
+      } else {
+        node = new Konva.Line({
+          points: Array.isArray(data.points) ? data.points : [],
+          stroke: '#000000',
+          strokeWidth: style.strokeWidth || 26,
+          tension: 0.35,
+          lineCap: 'round',
+          lineJoin: 'round',
+          globalCompositeOperation: 'destination-out',
+          listening: false,
+        });
+      }
     } else if (obj.type === 'line') {
       const points = Array.isArray(data.points) ? data.points : [0, 0, 100, 0];
       const shapeFactory = (extra) =>
@@ -1680,9 +1829,7 @@ export class DrawingBoard {
       outerGroup.setAttr('animPart', animPart);
 
       if (this.animationsPlaying && data.animation && data.animation !== 'none') {
-        if (this.animLoop && !this.animLoop.isRunning()) {
-          this.animLoop.start();
-        }
+        this.ensureAnimLoopRunning();
       }
       node = outerGroup;
     } else if (obj.type === 'fill') {
@@ -1826,11 +1973,27 @@ export class DrawingBoard {
 
   attachNodeEvents(node, objId) {
     node.on('mousedown touchstart', (e) => {
+      this.isPointerPressed = true;
+      this.pauseAnimationsForInteraction();
       if (!this.sync.canEdit()) return;
       if (this.tool === 'select' && !this.spacePanning) {
         e.cancelBubble = true;
+        this.pressedIds.add(objId);
         this.pendingDragId = objId;
-        this.absorbAnimationOffset(node);
+        const pressedObj = this.sync.state.objects[objId];
+        if (pressedObj?.type !== 'sticker') {
+          this.absorbAnimationOffset(node);
+        }
+        // If clicking an object already inside a multi/area selection, keep the group intact so user can drag all of it!
+        if (
+          this.selectedIds.includes(objId) &&
+          (this.selectedIds.length > 1 || this.selectionAreaRect)
+        ) {
+          for (const id of this.selectedIds) {
+            this.pressedIds.add(id);
+          }
+          return;
+        }
         this.selectObject(objId);
       } else if (this.tool === 'fill') {
         const obj = this.sync.state.objects[objId];
@@ -1853,6 +2016,13 @@ export class DrawingBoard {
     node.on('dragstart transformstart', () => {
       if (!this.sync.canEdit()) return;
       this.activeTransformId = objId;
+      this.pauseAnimationsForInteraction();
+      // Moving the selected objects moves them away from the static dashed area rectangle
+      if (this.selectionAreaRect) {
+        this.selectionAreaRect = null;
+        this.selectionAreaBox.visible(false);
+        this.overlayLayer.batchDraw();
+      }
       const drawMeta = node.getAttr?.('drawAnimMeta');
       const current = this.sync.state.objects[objId];
       if (drawMeta && drawMeta.anim === 'wiggle' && current?.transform) {
@@ -1860,6 +2030,9 @@ export class DrawingBoard {
         node.offsetY(0);
         node.rotation(current.transform.rotation || 0);
         drawMeta.lastWiggleStep = -1;
+      }
+      if (current && !this.activeTransforms.has(objId)) {
+        this.activeTransforms.set(objId, deepClone(current));
       }
       this.transformBeforeSnapshot = current ? deepClone(current) : null;
     });
@@ -1869,34 +2042,48 @@ export class DrawingBoard {
       const now = Date.now();
       if (now - this.lastLiveEmitAt >= 90) {
         this.lastLiveEmitAt = now;
-        this.emitNodeTransform(objId, node, false);
+        this.emitActiveTransforms(false);
       }
     });
 
     node.on('dragend transformend', () => {
+      this.isPointerPressed = false;
+      this.pressedIds.delete(objId);
       this.pendingDragId = null;
       if (!this.sync.canEdit()) {
-        this.activeTransformId = null;
-        this.transformBeforeSnapshot = null;
+        this.activeTransforms.delete(objId);
+        if (this.activeTransforms.size === 0) {
+          this.activeTransformId = null;
+          this.transformBeforeSnapshot = null;
+        }
+        this.ensureAnimLoopRunning();
         return;
       }
-      const updated = this.emitNodeTransform(objId, node, true);
-      if (updated && this.transformBeforeSnapshot) {
-        this.pushHistory({
-          kind: 'update',
-          before: this.transformBeforeSnapshot,
+      const before = this.activeTransforms.get(objId) || this.transformBeforeSnapshot;
+      this.activeTransforms.delete(objId);
+      const updated = this.buildUpdatedTransformObject(objId, node);
+      if (updated && before) {
+        this.pendingTransformCommits.set(objId, {
+          before,
           after: deepClone(updated),
         });
       }
-      this.activeTransformId = null;
-      this.transformBeforeSnapshot = null;
+      if (this.activeTransforms.size === 0) {
+        this.activeTransformId = null;
+        this.transformBeforeSnapshot = null;
+      }
+      if (!this.transformFlushScheduled) {
+        this.transformFlushScheduled = true;
+        queueMicrotask(() => this.flushPendingTransformCommits());
+      }
+      this.ensureAnimLoopRunning();
     });
   }
 
-  emitNodeTransform(objId, node, finalize) {
+  buildUpdatedTransformObject(objId, node) {
     const existing = this.sync.state.objects[objId];
     if (!existing) return null;
-    const updated = {
+    return {
       ...existing,
       version: (existing.version || 1) + 1,
       transform: {
@@ -1907,9 +2094,56 @@ export class DrawingBoard {
         rotation: Math.round(node.rotation() * 100) / 100,
       },
     };
+  }
+
+  emitActiveTransforms(finalize) {
+    const upserts = [];
+    for (const id of this.activeTransforms.keys()) {
+      const node = this.nodesById.get(id);
+      if (!node) continue;
+      const updated = this.buildUpdatedTransformObject(id, node);
+      if (updated) upserts.push(updated);
+    }
+    if (upserts.length > 0) {
+      this.sync.commitLocalPatch({upserts});
+    }
+    if (finalize) {
+      this.notifySelectionState();
+    }
+  }
+
+  flushPendingTransformCommits() {
+    this.transformFlushScheduled = false;
+    if (this.pendingTransformCommits.size === 0) return;
+    const entries = Array.from(this.pendingTransformCommits.values());
+    this.pendingTransformCommits.clear();
+
+    const upserts = entries.map((e) => e.after);
+    this.sync.commitLocalPatch({upserts});
+    if (entries.length === 1) {
+      this.pushHistory({
+        kind: 'update',
+        before: entries[0].before,
+        after: deepClone(entries[0].after),
+      });
+    } else {
+      this.pushHistory({
+        kind: 'batch',
+        updates: entries.map((e) => ({
+          before: e.before,
+          after: deepClone(e.after),
+        })),
+      });
+    }
+    this.notifySelectionState();
+  }
+
+  emitNodeTransform(objId, node, finalize) {
+    const updated = this.buildUpdatedTransformObject(objId, node);
+    if (!updated) return null;
     this.sync.commitLocalPatch({upserts: [updated]});
     if (finalize) {
-      this.onSelectionChange?.(this.getSelectedObject());
+      this.notifySelectionState();
     }
     return updated;
   }
@@ -1953,11 +2187,13 @@ export class DrawingBoard {
             x: (this.lastPinchCenter.x - this.stage.x()) / oldScale,
             y: (this.lastPinchCenter.y - this.stage.y()) / oldScale,
           };
+          this.userCustomCamera = true;
           this.stage.scale({x: nextScale, y: nextScale});
           this.stage.position({
             x: center.x - boardPt.x * nextScale,
             y: center.y - boardPt.y * nextScale,
           });
+          this.syncPaperToViewport();
           this.stage.batchDraw();
           this.onZoomChange?.(nextScale);
         }
@@ -1976,6 +2212,8 @@ export class DrawingBoard {
     });
 
     this.stage.on('mousedown touchstart', (e) => {
+      this.isPointerPressed = true;
+      this.pauseAnimationsForInteraction();
       // Ignore multi-touch (handled by pinch-zoom)
       if (e.evt.touches && e.evt.touches.length > 1) {
         this.cancelDraft();
@@ -2012,6 +2250,17 @@ export class DrawingBoard {
           e.target === this.stage || e.target === this.paperRect;
         if (clickedEmpty) {
           this.selectObject(null);
+          const startPt = this.screenToBoard(pointer.x, pointer.y);
+          this.isMarqueeSelecting = true;
+          this.marqueeStart = startPt;
+          this.marqueeRect.setAttrs({
+            x: startPt.x,
+            y: startPt.y,
+            width: 0,
+            height: 0,
+            visible: true,
+          });
+          this.overlayLayer.batchDraw();
         }
         return;
       }
@@ -2057,11 +2306,24 @@ export class DrawingBoard {
       if (!pointer) return;
 
       if (this.isPanning && this.panStartPointer && this.panStartStagePos) {
+        this.userCustomCamera = true;
         this.stage.position({
           x: this.panStartStagePos.x + (pointer.x - this.panStartPointer.x),
           y: this.panStartStagePos.y + (pointer.y - this.panStartPointer.y),
         });
+        this.syncPaperToViewport();
         this.stage.batchDraw();
+        return;
+      }
+
+      if (this.isMarqueeSelecting && this.marqueeStart) {
+        const pt = this.screenToBoard(pointer.x, pointer.y);
+        const x = Math.min(this.marqueeStart.x, pt.x);
+        const y = Math.min(this.marqueeStart.y, pt.y);
+        const width = Math.abs(pt.x - this.marqueeStart.x);
+        const height = Math.abs(pt.y - this.marqueeStart.y);
+        this.marqueeRect.setAttrs({x, y, width, height, visible: true});
+        this.overlayLayer.batchDraw();
         return;
       }
 
@@ -2094,9 +2356,29 @@ export class DrawingBoard {
       this.clearEraseHover();
     });
 
-    const endInteraction = () => {
+    const endInteraction = (evt) => {
+      if (evt?.type === 'touchend' && evt.touches && evt.touches.length > 0) {
+        return;
+      }
+      this.isPointerPressed = false;
+      this.pressedIds.clear();
       this.pendingDragId = null;
       this.isErasingAnimated = false;
+      if (this.isMarqueeSelecting) {
+        const rect = {
+          x: this.marqueeRect.x(),
+          y: this.marqueeRect.y(),
+          width: this.marqueeRect.width(),
+          height: this.marqueeRect.height(),
+        };
+        this.isMarqueeSelecting = false;
+        this.marqueeStart = null;
+        this.marqueeRect.visible(false);
+        this.overlayLayer.batchDraw();
+        if (rect.width >= 6 && rect.height >= 6) {
+          this.selectArea(rect);
+        }
+      }
       if (this.isPanning) {
         this.isPanning = false;
         this.panStartPointer = null;
@@ -2110,12 +2392,14 @@ export class DrawingBoard {
         const ptr = this.stage.getPointerPosition();
         if (ptr) this.updateEraseHover(ptr);
       }
+      this.ensureAnimLoopRunning();
     };
 
-    this.stage.on('mouseup touchend touchcancel', endInteraction);
+    this.stage.on('mouseup touchend touchcancel', (e) => endInteraction(e?.evt));
     window.addEventListener('mouseup', endInteraction);
     window.addEventListener('touchend', endInteraction);
     window.addEventListener('touchcancel', endInteraction);
+    window.addEventListener('blur', () => endInteraction(null));
   }
 
   // ============================================
@@ -2172,24 +2456,16 @@ export class DrawingBoard {
       const stampSize = this.stampSize;
       const draftSeed = this.draftStampSeed;
       const self = this;
-      const draftMeta = getAnimatedStampMeta(stampId);
-      const draftSpeed = draftMeta.speedMul || 1;
-      const draftUnbounded = Boolean(draftMeta.starryField);
       this.draftNode = new Konva.Shape({
         listening: false,
         perfectDrawEnabled: false,
         sceneFunc(context) {
-          const frameIndex = self.animationsPlaying
-            ? draftUnbounded
-              ? Math.floor(performance.now() * 0.06) % 360000
-              : Math.floor(performance.now() * 0.06 * draftSpeed) % STAMP_FRAME_COUNT
-            : -1;
           drawAnimatedStampTrail(context._context, {
             stampId,
             color: stampColor,
             size: stampSize,
             points: self.draftPoints,
-            frameIndex,
+            frameIndex: 0,
             previewCycle: true,
             seed: draftSeed,
           });
@@ -2464,6 +2740,10 @@ export class DrawingBoard {
     const node = this.draftNode;
     const pts = this.draftPoints;
     const start = this.draftStart;
+    const draftGeom =
+      node && (type === 'rect' || type === 'ellipse')
+        ? this.getDraftGeometry(node)
+        : null;
 
     this.cancelDraft();
     if (!node || !type || !this.sync.canEdit()) return;
@@ -2544,8 +2824,8 @@ export class DrawingBoard {
         },
         data: {points: relPoints},
       };
-    } else if (type === 'rect' && start) {
-      const box = this.getDraftGeometry(node);
+    } else if (type === 'rect' && start && draftGeom) {
+      const box = draftGeom;
       if (box.width < 6 && box.height < 6) return;
       const tileStyle = this.resolveShapeTileStyleProps();
       newObj = {
@@ -2565,8 +2845,8 @@ export class DrawingBoard {
         },
         data: {width: box.width, height: box.height},
       };
-    } else if (type === 'ellipse' && start) {
-      const box = this.getDraftGeometry(node);
+    } else if (type === 'ellipse' && start && draftGeom) {
+      const box = draftGeom;
       if (box.radiusX < 4 && box.radiusY < 4) return;
       const tileStyle = this.resolveShapeTileStyleProps();
       newObj = {
@@ -2602,10 +2882,10 @@ export class DrawingBoard {
     return {
       x: Math.round(node.x() * 10) / 10,
       y: Math.round(node.y() * 10) / 10,
-      width: first.width ? Math.round(first.width() * 10) / 10 : 0,
-      height: first.height ? Math.round(first.height() * 10) / 10 : 0,
-      radiusX: first.radiusX ? Math.round(first.radiusX() * 10) / 10 : 0,
-      radiusY: first.radiusY ? Math.round(first.radiusY() * 10) / 10 : 0,
+      width: first?.width ? Math.round(first.width() * 10) / 10 : 0,
+      height: first?.height ? Math.round(first.height() * 10) / 10 : 0,
+      radiusX: first?.radiusX ? Math.round(first.radiusX() * 10) / 10 : 0,
+      radiusY: first?.radiusY ? Math.round(first.radiusY() * 10) / 10 : 0,
     };
   }
 
@@ -3213,8 +3493,14 @@ export class DrawingBoard {
     this.createLocalObject(stickerObj);
     this.onToolAutoSwitch?.('select');
     this.selectObject(stickerObj.id);
-    if (defaultAnimation !== 'none' && !this.animationsPlaying) {
-      this.onToast?.('Нажмите «Играть» сверху, чтобы запустить анимации!');
+    if (defaultAnimation !== 'none') {
+      if (!this.animationsPlaying) {
+        this.sync.setAnimationsPlaying(true);
+        this.setAnimationsPlaying(true);
+        this.onAnimationsPlayingChange?.(true);
+      } else {
+        this.ensureAnimLoopRunning();
+      }
     }
   }
 
@@ -3236,12 +3522,22 @@ export class DrawingBoard {
 
     const node = this.nodesById.get(updated.id);
     if (node) {
-      if (animationId === 'none' || !this.animationsPlaying) {
+      if (animationId === 'none') {
         resetNodeAnimationPose(node);
         node.getAttr('animPart')?.setAttr('isDirtyAnim', false);
         node.getLayer()?.batchDraw();
-      } else if (this.animLoop && !this.animLoop.isRunning()) {
-        this.animLoop.start();
+        if (this.transformer.nodes().includes(node)) {
+          this.transformer.forceUpdate();
+          this.overlayLayer.batchDraw();
+        }
+      } else {
+        if (!this.animationsPlaying) {
+          this.sync.setAnimationsPlaying(true);
+          this.setAnimationsPlaying(true);
+          this.onAnimationsPlayingChange?.(true);
+        } else {
+          this.ensureAnimLoopRunning();
+        }
       }
     }
 
@@ -3251,39 +3547,71 @@ export class DrawingBoard {
       before,
       after: deepClone(updated),
     });
-
-    if (animationId !== 'none' && !this.animationsPlaying) {
-      this.onToast?.('Анимация обновлена — нажмите «Играть»!');
-    }
   }
 
   // ============================================
-  // Selection, Layering, Duplicate & Delete
+  // Selection, Marquee Area, Layering, Duplicate & Delete
   // ============================================
+  isObjectSelected(id) {
+    return this.selectedId === id || this.selectedIds.includes(id);
+  }
+
+  hasSelection() {
+    return Boolean(
+      this.selectedId || this.selectedIds.length > 0 || this.selectionAreaRect,
+    );
+  }
+
+  getNodeBoardBox(node) {
+    if (!node || !this.stage) return {x: 0, y: 0, width: 0, height: 0};
+    return node.getClientRect({relativeTo: this.stage});
+  }
+
+  notifySelectionState() {
+    if (this.selectionAreaRect || this.selectedIds.length > 1) {
+      this.onSelectionChange?.({
+        isAreaSelection: Boolean(this.selectionAreaRect),
+        isMultiSelection: this.selectedIds.length > 1,
+        count: this.selectedIds.length,
+        rect: this.selectionAreaRect,
+      });
+      return;
+    }
+    this.onSelectionChange?.(this.getSelectedObject());
+  }
+
   selectObject(objId) {
-    const prevSelectedId = this.selectedId;
+    const hadSelection = this.hasSelection();
+    this.selectionAreaRect = null;
+    if (this.selectionAreaBox?.visible()) {
+      this.selectionAreaBox.visible(false);
+    }
+
     if (!objId || !this.sync.canEdit()) {
       this.selectedId = null;
+      this.selectedIds = [];
       if (this.transformer.nodes().length > 0) {
         this.transformer.nodes([]);
-        this.overlayLayer.batchDraw();
       }
+      this.overlayLayer.batchDraw();
       this.onSelectionChange?.(null);
-      if (prevSelectedId) {
+      if (hadSelection) {
         this.ensureAnimLoopRunning();
       }
       return;
     }
+
     const node = this.nodesById.get(objId);
     const obj = this.sync.state.objects[objId];
     if (!node || !obj) {
       this.selectedId = null;
+      this.selectedIds = [];
       if (this.transformer.nodes().length > 0) {
         this.transformer.nodes([]);
-        this.overlayLayer.batchDraw();
       }
+      this.overlayLayer.batchDraw();
       this.onSelectionChange?.(null);
-      if (prevSelectedId) {
+      if (hadSelection) {
         this.ensureAnimLoopRunning();
       }
       return;
@@ -3291,12 +3619,11 @@ export class DrawingBoard {
 
     const alreadyAttached =
       this.selectedId === objId &&
+      this.selectedIds.length === 1 &&
       this.transformer.nodes().length === 1 &&
       this.transformer.nodes()[0] === node;
     this.selectedId = objId;
-    if (obj.type === 'sticker') {
-      this.absorbAnimationOffset(node);
-    }
+    this.selectedIds = [objId];
     this.transformer.keepRatio(
       obj.type === 'sticker' || obj.type === 'animStampTrail',
     );
@@ -3305,9 +3632,107 @@ export class DrawingBoard {
       this.overlayLayer.batchDraw();
     }
     this.onSelectionChange?.(obj);
-    if (prevSelectedId && prevSelectedId !== objId) {
+    if (
+      hadSelection ||
+      (obj.type === 'sticker' && obj.data?.animation && obj.data.animation !== 'none')
+    ) {
       this.ensureAnimLoopRunning();
     }
+  }
+
+  selectArea(rect) {
+    if (!this.sync.canEdit()) return;
+    const x1 = rect.x;
+    const y1 = rect.y;
+    const x2 = rect.x + rect.width;
+    const y2 = rect.y + rect.height;
+    const rectArea = Math.max(1, rect.width * rect.height);
+
+    const primary = [];
+    const fallback = [];
+
+    for (const [id, node] of this.nodesById.entries()) {
+      const obj = this.sync.state.objects[id];
+      if (!obj || obj.type === 'eraser' || obj.type === 'fill') continue;
+
+      const box = this.getNodeBoardBox(node);
+      if (box.width <= 0 && box.height <= 0) continue;
+      const bx1 = box.x;
+      const by1 = box.y;
+      const bx2 = box.x + Math.max(1, box.width);
+      const by2 = box.y + Math.max(1, box.height);
+
+      const ix1 = Math.max(x1, bx1);
+      const iy1 = Math.max(y1, by1);
+      const ix2 = Math.min(x2, bx2);
+      const iy2 = Math.min(y2, by2);
+      if (ix2 <= ix1 || iy2 <= iy1) continue;
+
+      const interArea = (ix2 - ix1) * (iy2 - iy1);
+      const objArea = Math.max(1, (bx2 - bx1) * (by2 - by1));
+      const cx = (bx1 + bx2) * 0.5;
+      const cy = (by1 + by2) * 0.5;
+      const centerInside = cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2;
+      const mostlyInside = interArea / objArea >= 0.35;
+      const enclosesRect =
+        bx1 <= x1 &&
+        by1 <= y1 &&
+        bx2 >= x2 &&
+        by2 >= y2 &&
+        objArea > rectArea * 3.0;
+
+      if (enclosesRect) continue;
+
+      if (
+        obj.type === 'sticker' ||
+        obj.type === 'animStampTrail' ||
+        obj.type === 'text' ||
+        centerInside ||
+        mostlyInside
+      ) {
+        primary.push({id, node, obj});
+      } else {
+        fallback.push({id, node, obj});
+      }
+    }
+
+    const chosen = primary.length > 0 ? primary : fallback;
+    const matchedIds = [];
+    const matchedNodes = [];
+    for (const item of chosen) {
+      matchedIds.push(item.id);
+      matchedNodes.push(item.node);
+    }
+
+    this.selectionAreaRect = {
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+    };
+    this.selectedIds = matchedIds;
+    this.selectedId = matchedIds.length === 1 ? matchedIds[0] : null;
+
+    this.selectionAreaBox.setAttrs({
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+      visible: true,
+    });
+
+    if (matchedNodes.length > 0) {
+      this.transformer.keepRatio(
+        matchedNodes.length === 1 &&
+          (chosen[0].obj.type === 'sticker' ||
+            chosen[0].obj.type === 'animStampTrail'),
+      );
+      this.transformer.nodes(matchedNodes);
+    } else {
+      this.transformer.nodes([]);
+    }
+    this.overlayLayer.batchDraw();
+    this.notifySelectionState();
   }
 
   getSelectedObject() {
@@ -3375,16 +3800,63 @@ export class DrawingBoard {
   }
 
   duplicateSelected() {
-    const obj = this.getSelectedObject();
-    if (!obj || !this.sync.canEdit()) return;
-    const copy = deepClone(obj);
-    copy.id = createId(obj.type.slice(0, 3));
-    copy.version = 1;
-    copy.zIndex = this.nextZIndex(copy.layer);
-    copy.transform.x = clamp((copy.transform.x || 0) + 28, 12, this.boardWidth - 60);
-    copy.transform.y = clamp((copy.transform.y || 0) + 28, 12, this.boardHeight - 60);
-    this.createLocalObject(copy);
-    this.selectObject(copy.id);
+    if (!this.sync.canEdit()) return;
+    const ids =
+      this.selectedIds.length > 0
+        ? this.selectedIds
+        : this.selectedId
+          ? [this.selectedId]
+          : [];
+    if (ids.length === 0) return;
+
+    if (ids.length === 1) {
+      const obj = this.sync.state.objects[ids[0]];
+      if (!obj) return;
+      const copy = deepClone(obj);
+      copy.id = createId(obj.type.slice(0, 3));
+      copy.version = 1;
+      copy.zIndex = this.nextZIndex(copy.layer);
+      copy.transform.x = clamp((copy.transform.x || 0) + 28, 12, this.boardWidth - 60);
+      copy.transform.y = clamp((copy.transform.y || 0) + 28, 12, this.boardHeight - 60);
+      this.createLocalObject(copy);
+      this.selectObject(copy.id);
+      return;
+    }
+
+    const copies = [];
+    for (const id of ids) {
+      const obj = this.sync.state.objects[id];
+      if (!obj) continue;
+      const copy = deepClone(obj);
+      copy.id = createId(obj.type.slice(0, 3));
+      copy.version = 1;
+      copy.zIndex = this.nextZIndex(copy.layer) + copies.length * 10;
+      copy.transform.x = (copy.transform.x || 0) + 28;
+      copy.transform.y = (copy.transform.y || 0) + 28;
+      copies.push(copy);
+    }
+    if (copies.length === 0) return;
+
+    this.sync.commitLocalPatch({upserts: copies});
+    const copyNodes = [];
+    for (const copy of copies) {
+      this.upsertNode(copy, true);
+      const n = this.nodesById.get(copy.id);
+      if (n) copyNodes.push(n);
+    }
+    this.updateNodeInteractivity();
+    this.selectionAreaRect = null;
+    this.selectionAreaBox.visible(false);
+    this.selectedIds = copies.map((c) => c.id);
+    this.selectedId = null;
+    this.transformer.keepRatio(false);
+    this.transformer.nodes(copyNodes);
+    this.overlayLayer.batchDraw();
+    this.notifySelectionState();
+    this.pushHistory({
+      kind: 'batch',
+      creates: copies.map((c) => deepClone(c)),
+    });
   }
 
   deleteObject(objId) {
@@ -3392,7 +3864,7 @@ export class DrawingBoard {
     if (!obj || !this.sync.canEdit()) return;
     const snapshot = deepClone(obj);
 
-    if (this.selectedId === objId) {
+    if (this.isObjectSelected(objId)) {
       this.selectObject(null);
     }
     if (this.hoveredEraseId === objId) {
@@ -3411,8 +3883,116 @@ export class DrawingBoard {
   }
 
   deleteSelected() {
-    if (this.selectedId) {
-      this.deleteObject(this.selectedId);
+    if (!this.sync.canEdit()) return;
+
+    const areaRect = this.selectionAreaRect
+      ? {...this.selectionAreaRect}
+      : null;
+    const idsToDelete =
+      this.selectedIds.length > 0
+        ? [...this.selectedIds]
+        : this.selectedId
+          ? [this.selectedId]
+          : [];
+
+    if (idsToDelete.length === 0 && !areaRect) return;
+
+    const deletedSet = new Set(idsToDelete);
+    const deletedSnapshots = [];
+    for (const id of idsToDelete) {
+      const obj = this.sync.state.objects[id];
+      if (!obj) continue;
+      deletedSnapshots.push(deepClone(obj));
+    }
+
+    // If an area rectangle is active, also check if any remaining static usual drawing
+    // (flood fill, giant stroke, shape, etc.) intersects the area — if so, punch out that exact rectangle!
+    let eraserRectObj = null;
+    if (areaRect && areaRect.width >= 4 && areaRect.height >= 4) {
+      const rx1 = areaRect.x;
+      const ry1 = areaRect.y;
+      const rx2 = areaRect.x + areaRect.width;
+      const ry2 = areaRect.y + areaRect.height;
+
+      let hasRemainingDrawingInArea = false;
+      for (const [id, node] of this.nodesById.entries()) {
+        if (deletedSet.has(id)) continue;
+        const obj = this.sync.state.objects[id];
+        if (!obj || obj.layer !== 'drawing' || obj.type === 'eraser') continue;
+        if (this.animatedDrawingEntries.has(id)) continue;
+        const box = this.getNodeBoardBox(node);
+        const bx2 = box.x + Math.max(1, box.width);
+        const by2 = box.y + Math.max(1, box.height);
+        if (box.x < rx2 && bx2 > rx1 && box.y < ry2 && by2 > ry1) {
+          hasRemainingDrawingInArea = true;
+          break;
+        }
+      }
+
+      if (hasRemainingDrawingInArea) {
+        eraserRectObj = {
+          id: createId('ers'),
+          type: 'eraser',
+          version: 1,
+          layer: 'drawing',
+          zIndex: this.nextZIndex('drawing'),
+          transform: {
+            x: Math.round(areaRect.x * 10) / 10,
+            y: Math.round(areaRect.y * 10) / 10,
+            scaleX: 1,
+            scaleY: 1,
+            rotation: 0,
+          },
+          style: {},
+          data: {
+            rect: {
+              width: Math.max(2, Math.round(areaRect.width * 10) / 10),
+              height: Math.max(2, Math.round(areaRect.height * 10) / 10),
+            },
+          },
+        };
+      }
+    }
+
+    // Clear selection first
+    this.selectObject(null);
+
+    if (deletedSnapshots.length === 0 && !eraserRectObj) {
+      return;
+    }
+
+    const deletedIds = deletedSnapshots.map((s) => s.id);
+    for (const id of deletedIds) {
+      if (this.hoveredEraseId === id) {
+        this.clearEraseHover();
+      }
+      const node = this.nodesById.get(id);
+      if (node) {
+        node.destroy();
+        this.nodesById.delete(id);
+        this.animatedDrawingEntries.delete(id);
+      }
+    }
+
+    this.sync.commitLocalPatch({
+      upserts: eraserRectObj ? [eraserRectObj] : [],
+      deletes: deletedIds,
+    });
+
+    if (eraserRectObj) {
+      this.upsertNode(eraserRectObj, true);
+      this.updateNodeInteractivity();
+    }
+    this.stage.batchDraw();
+
+    if (deletedSnapshots.length === 1 && !eraserRectObj) {
+      this.pushHistory({kind: 'delete', obj: deletedSnapshots[0]});
+    } else {
+      this.pushHistory({
+        kind: 'batch',
+        creates: eraserRectObj ? [deepClone(eraserRectObj)] : [],
+        deletes: deletedSnapshots,
+      });
     }
   }
 
@@ -3706,6 +4286,22 @@ export class DrawingBoard {
         if (item.obj && item.obj.id === oldId) item.obj.id = newId;
         if (item.before && item.before.id === oldId) item.before.id = newId;
         if (item.after && item.after.id === oldId) item.after.id = newId;
+        if (Array.isArray(item.creates)) {
+          for (const c of item.creates) {
+            if (c.id === oldId) c.id = newId;
+          }
+        }
+        if (Array.isArray(item.deletes)) {
+          for (const d of item.deletes) {
+            if (d.id === oldId) d.id = newId;
+          }
+        }
+        if (Array.isArray(item.updates)) {
+          for (const u of item.updates) {
+            if (u.before && u.before.id === oldId) u.before.id = newId;
+            if (u.after && u.after.id === oldId) u.after.id = newId;
+          }
+        }
       }
     };
     rewriteStack(this.undoStack);
@@ -3718,7 +4314,7 @@ export class DrawingBoard {
 
     if (entry.kind === 'create') {
       const id = entry.obj.id;
-      if (this.selectedId === id) this.selectObject(null);
+      if (this.isObjectSelected(id)) this.selectObject(null);
       const node = this.nodesById.get(id);
       if (node) {
         node.destroy();
@@ -3754,6 +4350,58 @@ export class DrawingBoard {
         if (this.selectedId === reverted.id) this.selectObject(reverted.id);
       }
       this.redoStack.push(entry);
+    } else if (entry.kind === 'batch') {
+      this.selectObject(null);
+      const deletes = [];
+      const upserts = [];
+
+      // Undo creates -> delete them
+      for (const created of entry.creates || []) {
+        const id = created.id;
+        const node = this.nodesById.get(id);
+        if (node) {
+          node.destroy();
+          this.nodesById.delete(id);
+          this.animatedDrawingEntries.delete(id);
+        }
+        deletes.push(id);
+      }
+
+      // Undo deletes -> restore with fresh IDs (tombstone-safe)
+      for (const delObj of entry.deletes || []) {
+        const oldId = delObj.id;
+        const freshId = createId(delObj.type.slice(0, 3));
+        const restored = {
+          ...deepClone(delObj),
+          id: freshId,
+          version: 1,
+        };
+        delObj.id = freshId;
+        this.rewriteHistoryId(oldId, freshId);
+        upserts.push(restored);
+      }
+
+      // Undo updates -> revert to before
+      for (const upd of entry.updates || []) {
+        const cur = this.sync.state.objects[upd.before.id];
+        if (cur && !this.sync.state.tombstones[cur.id]) {
+          upserts.push({
+            ...deepClone(upd.before),
+            version: (cur.version || 1) + 1,
+          });
+        }
+      }
+
+      if (upserts.length > 0 || deletes.length > 0) {
+        this.sync.commitLocalPatch({upserts, deletes});
+        for (const obj of upserts) {
+          this.upsertNode(obj, true);
+        }
+        this.reorderAllLayers();
+        this.updateNodeInteractivity();
+        this.stage.batchDraw();
+      }
+      this.redoStack.push(entry);
     }
 
     this.notifyHistory();
@@ -3778,7 +4426,7 @@ export class DrawingBoard {
       this.undoStack.push(entry);
     } else if (entry.kind === 'delete') {
       const id = entry.obj.id;
-      if (this.selectedId === id) this.selectObject(null);
+      if (this.isObjectSelected(id)) this.selectObject(null);
       const node = this.nodesById.get(id);
       if (node) {
         node.destroy();
@@ -3799,6 +4447,58 @@ export class DrawingBoard {
         this.upsertNode(reapplied, true);
         this.updateNodeInteractivity();
         if (this.selectedId === reapplied.id) this.selectObject(reapplied.id);
+      }
+      this.undoStack.push(entry);
+    } else if (entry.kind === 'batch') {
+      this.selectObject(null);
+      const deletes = [];
+      const upserts = [];
+
+      // Redo deletes
+      for (const delObj of entry.deletes || []) {
+        const id = delObj.id;
+        const node = this.nodesById.get(id);
+        if (node) {
+          node.destroy();
+          this.nodesById.delete(id);
+          this.animatedDrawingEntries.delete(id);
+        }
+        deletes.push(id);
+      }
+
+      // Redo creates with fresh IDs
+      for (const created of entry.creates || []) {
+        const oldId = created.id;
+        const freshId = createId(created.type.slice(0, 3));
+        const recreated = {
+          ...deepClone(created),
+          id: freshId,
+          version: 1,
+        };
+        created.id = freshId;
+        this.rewriteHistoryId(oldId, freshId);
+        upserts.push(recreated);
+      }
+
+      // Redo updates
+      for (const upd of entry.updates || []) {
+        const cur = this.sync.state.objects[upd.after.id];
+        if (cur && !this.sync.state.tombstones[cur.id]) {
+          upserts.push({
+            ...deepClone(upd.after),
+            version: (cur.version || 1) + 1,
+          });
+        }
+      }
+
+      if (upserts.length > 0 || deletes.length > 0) {
+        this.sync.commitLocalPatch({upserts, deletes});
+        for (const obj of upserts) {
+          this.upsertNode(obj, true);
+        }
+        this.reorderAllLayers();
+        this.updateNodeInteractivity();
+        this.stage.batchDraw();
       }
       this.undoStack.push(entry);
     }
