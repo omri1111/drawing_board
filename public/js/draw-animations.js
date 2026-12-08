@@ -274,12 +274,17 @@ export function enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory) {
       ? buildTwoColorLut(baseColor, color2, 0.24)
       : null;
 
+  const baseStrokePaint = !isText ? primaryShape.stroke?.() || baseColor : null;
+  const baseFillPattern = isText ? primaryShape.fillPatternImage?.() || null : null;
+
   const animMeta = {
     id: obj.id,
     type: obj.type,
     anim,
     isText,
     baseColor,
+    baseStrokePaint,
+    baseFillPattern,
     baseFill: rawFill,
     hasSolidFill,
     isTintFill,
@@ -327,12 +332,17 @@ export function resetDrawingAnimEntry(entry, obj) {
   }
 
   if (entry.isText) {
-    primaryShape.fill(entry.baseColor);
+    if (entry.baseFillPattern) {
+      primaryShape.fill(undefined);
+      primaryShape.fillPatternImage(entry.baseFillPattern);
+    } else {
+      primaryShape.fill(entry.baseColor);
+    }
     if (haloShape) {
       haloShape.opacity(0);
     }
   } else {
-    primaryShape.stroke(entry.baseColor);
+    primaryShape.stroke(entry.baseStrokePaint || entry.baseColor);
     if (primaryShape.shadowEnabled?.()) {
       primaryShape.shadowColor(entry.baseColor);
     }
@@ -395,6 +405,7 @@ export function applyDrawingAnimFrame(entry, obj, elapsedSec, isPlaying, isDragg
     const deg = ((Math.floor(t * 96) + phaseDeg) % 360 + 360) % 360;
     const col = RAINBOW_LUT[deg];
     if (isText) {
+      if (entry.baseFillPattern) primaryShape.fillPatternImage(null);
       primaryShape.fill(col);
     } else {
       primaryShape.stroke(col);
@@ -413,6 +424,7 @@ export function applyDrawingAnimFrame(entry, obj, elapsedSec, isPlaying, isDragg
     const idx = Math.round(mix * 64);
     const col = entry.fadeLut[idx];
     if (isText) {
+      if (entry.baseFillPattern) primaryShape.fillPatternImage(null);
       primaryShape.fill(col);
     } else {
       primaryShape.stroke(col);
@@ -440,7 +452,9 @@ export function applyDrawingAnimFrame(entry, obj, elapsedSec, isPlaying, isDragg
     if (isText) {
       const deg = ((Math.floor(t * 140) + phaseDeg) % 360 + 360) % 360;
       const col = RAINBOW_LUT[deg];
-      primaryShape.fill(col);
+      if (!entry.baseFillPattern) {
+        primaryShape.fill(col);
+      }
       if (haloShape) {
         haloShape.stroke(col);
         haloShape.opacity(0.2 + 0.25 * (0.5 + 0.5 * Math.sin(t * 5.0 + phaseRad)));

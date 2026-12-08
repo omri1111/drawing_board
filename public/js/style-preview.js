@@ -13,6 +13,7 @@
 
 import {DRAWING_ANIM_SPEEDS, parseHexRgb} from './draw-animations.js';
 import {drawAnimatedStampTrail, STAMP_FRAME_COUNT, STAMP_FPS} from './animated-stamps.js';
+import {getBrushTilePattern, getTileMeta} from './tiles.js';
 
 function hslToCss(deg, s = 0.94, l = 0.5) {
   const h = ((deg % 360) + 360) % 360;
@@ -112,15 +113,25 @@ function traceWavePath(ctx, w, h, padX, amp) {
 /**
  * Draws the styled stroke (normal | glow | plastic) matching Konva's createStyledShapeNode.
  */
-function strokeStyledCurve(ctx, w, h, padX, amp, colorCss, strokeWidth, lineStyle) {
+function strokeStyledCurve(
+  ctx,
+  w,
+  h,
+  padX,
+  amp,
+  strokePaint,
+  shadowColorCss,
+  strokeWidth,
+  lineStyle,
+) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
   if (lineStyle === 'glow') {
     ctx.save();
-    ctx.shadowColor = colorCss;
+    ctx.shadowColor = shadowColorCss;
     ctx.shadowBlur = Math.max(9, strokeWidth * 2.1);
-    ctx.strokeStyle = colorCss;
+    ctx.strokeStyle = strokePaint;
     ctx.lineWidth = strokeWidth;
     traceWavePath(ctx, w, h, padX, amp);
     ctx.stroke();
@@ -142,7 +153,7 @@ function strokeStyledCurve(ctx, w, h, padX, amp, colorCss, strokeWidth, lineStyl
     ctx.shadowBlur = Math.max(4, strokeWidth * 0.55);
     ctx.shadowOffsetX = 1;
     ctx.shadowOffsetY = Math.max(2, strokeWidth * 0.3);
-    ctx.strokeStyle = colorCss;
+    ctx.strokeStyle = strokePaint;
     ctx.lineWidth = strokeWidth;
     traceWavePath(ctx, w, h, padX, amp);
     ctx.stroke();
@@ -161,7 +172,7 @@ function strokeStyledCurve(ctx, w, h, padX, amp, colorCss, strokeWidth, lineStyl
 
   // Normal crisp stroke
   ctx.save();
-  ctx.strokeStyle = colorCss;
+  ctx.strokeStyle = strokePaint;
   ctx.lineWidth = strokeWidth;
   traceWavePath(ctx, w, h, padX, amp);
   ctx.stroke();
@@ -205,6 +216,8 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
   const {
     color = '#000000',
     color2 = '#ff0099',
+    textureId = null,
+    textureStyle = 'cartoon',
     lineStyle = 'normal',
     anim = 'none',
     speed = 'normal',
@@ -214,10 +227,18 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
 
   ctx.clearRect(0, 0, cssW, cssH);
 
-  // Use a subtle contrast backdrop when pure white ink is selected (unless rainbow)
+  const textureMeta = textureId ? getTileMeta(textureId) : null;
+  const useTexturePaint =
+    Boolean(textureMeta) && anim !== 'rainbow' && anim !== 'fade';
+  const baseColor = textureMeta ? textureMeta.fallbackColor : color;
+  const texturePattern = useTexturePaint
+    ? getBrushTilePattern(textureMeta.id, textureStyle, 64)
+    : null;
+
+  // Use a subtle contrast backdrop when pure white ink or snow texture is selected (unless rainbow)
   const needsDarkSurface =
     anim !== 'rainbow' &&
-    (isVeryLightColor(color) || (anim === 'fade' && isVeryLightColor(color2)));
+    (isVeryLightColor(baseColor) || (anim === 'fade' && isVeryLightColor(color2)));
   if (needsDarkSurface) {
     ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(0, 0, cssW, cssH);
@@ -227,7 +248,7 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
   const t = elapsedSec * speedMul;
 
   // Compute animated color & opacity
-  let activeColor = color;
+  let activeColor = baseColor;
   let globalAlpha = 1;
   let jx = 0;
   let jy = 0;
@@ -237,7 +258,7 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
     activeColor = hslToCss(t * 110);
   } else if (anim === 'fade') {
     const mix = 0.5 - 0.5 * Math.cos(t * 2.6);
-    activeColor = lerpColorCss(color, color2, mix);
+    activeColor = lerpColorCss(baseColor, color2, mix);
   } else if (anim === 'blink') {
     const wave = Math.sin(t * 5.2);
     globalAlpha = wave > -0.15 ? 0.32 + ((wave + 0.15) / 1.15) * 0.68 : 0.12;
@@ -249,6 +270,8 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
     jy = Math.cos(step * 78.233) * 2.1;
     jRot = Math.sin(step * 37.719) * 0.032;
   }
+
+  const activePaint = texturePattern || activeColor;
 
   ctx.save();
   ctx.globalAlpha = globalAlpha;
@@ -264,31 +287,32 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    if (anim === 'flow') {
+    if (anim === 'flow' && !texturePattern) {
       activeColor = hslToCss(t * 140);
     }
+    const textFillPaint = texturePattern || activeColor;
 
     if (anim === 'sparkle') {
       const pulse = 0.5 + 0.5 * Math.sin(t * 4.6);
       ctx.save();
-      ctx.shadowColor = brightenColorCss(color, 0.4);
+      ctx.shadowColor = brightenColorCss(baseColor, 0.4);
       ctx.shadowBlur = 6 + pulse * 10;
-      ctx.fillStyle = activeColor;
+      ctx.fillStyle = textFillPaint;
       ctx.fillText('Аа', cssW / 2, cssH / 2 + 1);
       ctx.restore();
       const twinkle = Math.pow(0.5 + 0.5 * Math.sin(t * 9.5), 2);
       drawSparkleStar(ctx, cssW * 0.34, cssH * 0.3, 4.2 * twinkle, twinkle);
       drawSparkleStar(ctx, cssW * 0.68, cssH * 0.66, 3.8 * (1 - twinkle * 0.5), 0.9);
     } else {
-      ctx.fillStyle = activeColor;
+      ctx.fillStyle = textFillPaint;
       ctx.fillText('Аа', cssW / 2, cssH / 2 + 1);
     }
     ctx.restore();
     return;
   }
 
-  const sw = Math.max(3, Math.min(20, strokeWidth));
-  const padX = Math.max(14, sw * 1.4);
+  const sw = Math.max(texturePattern ? 10 : 3, Math.min(22, strokeWidth));
+  const padX = Math.max(14, sw * 1.3);
   const amp = Math.min(10, cssH * 0.22);
 
   // Sparkle outer pulsing aura beneath stroke
@@ -296,7 +320,7 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 4.6);
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = baseColor;
     ctx.globalAlpha = 0.16 + pulse * 0.28;
     ctx.lineWidth = sw * (1.85 + pulse * 0.95);
     traceWavePath(ctx, cssW, cssH, padX, amp);
@@ -305,7 +329,17 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
   }
 
   // Main styled stroke (Normal / Glow / Plastic)
-  strokeStyledCurve(ctx, cssW, cssH, padX, amp, activeColor, sw, lineStyle);
+  strokeStyledCurve(
+    ctx,
+    cssW,
+    cssH,
+    padX,
+    amp,
+    activePaint,
+    activeColor,
+    sw,
+    lineStyle,
+  );
 
   // Flow marching neon highlights along curve
   if (anim === 'flow') {
@@ -349,16 +383,25 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
 }
 
 /**
- * Renders a Shape Fill example card (none | tint | solid | tile) in active color + line style.
+ * Renders a Shape Fill example card (none | tint | solid | tile) in active color/texture + line style.
  */
-export function drawShapeFillSample(canvas, {color, lineStyle, fillMode}) {
+export function drawShapeFillSample(
+  canvas,
+  {color, textureId = null, textureStyle = 'cartoon', lineStyle, fillMode},
+) {
   const rect = canvas.getBoundingClientRect();
   const cssW = Math.round(rect.width) || Number(canvas.dataset.w) || 88;
   const cssH = Math.round(rect.height) || Number(canvas.dataset.h) || 40;
   const ctx = ensureCanvasSize(canvas, cssW, cssH);
 
+  const textureMeta = textureId ? getTileMeta(textureId) : null;
+  const baseColor = textureMeta ? textureMeta.fallbackColor : color;
+  const texturePattern = textureMeta
+    ? getBrushTilePattern(textureMeta.id, textureStyle, 48)
+    : null;
+
   ctx.clearRect(0, 0, cssW, cssH);
-  if (isVeryLightColor(color)) {
+  if (isVeryLightColor(baseColor)) {
     ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(0, 0, cssW, cssH);
   }
@@ -375,23 +418,28 @@ export function drawShapeFillSample(canvas, {color, lineStyle, fillMode}) {
   };
 
   if (fillMode === 'tint') {
-    ctx.fillStyle = colorWithAlpha(color, 0.25);
+    ctx.fillStyle = colorWithAlpha(baseColor, 0.28);
     traceRoundedRect();
     ctx.fill();
   } else if (fillMode === 'solid') {
-    ctx.fillStyle = color;
+    ctx.fillStyle = texturePattern || baseColor;
     traceRoundedRect();
     ctx.fill();
   } else if (fillMode === 'tile') {
     ctx.save();
     traceRoundedRect();
     ctx.clip();
-    const cell = 8;
-    for (let y = ry; y < ry + rh; y += cell) {
-      for (let x = rx; x < rx + rw; x += cell) {
-        const even = (Math.floor((x - rx) / cell) + Math.floor((y - ry) / cell)) % 2 === 0;
-        ctx.fillStyle = even ? '#4ade80' : '#38bdf8';
-        ctx.fillRect(x, y, cell, cell);
+    if (texturePattern) {
+      ctx.fillStyle = texturePattern;
+      ctx.fillRect(rx, ry, rw, rh);
+    } else {
+      const cell = 8;
+      for (let y = ry; y < ry + rh; y += cell) {
+        for (let x = rx; x < rx + rw; x += cell) {
+          const even = (Math.floor((x - rx) / cell) + Math.floor((y - ry) / cell)) % 2 === 0;
+          ctx.fillStyle = even ? '#4ade80' : '#38bdf8';
+          ctx.fillRect(x, y, cell, cell);
+        }
       }
     }
     ctx.restore();
@@ -399,10 +447,10 @@ export function drawShapeFillSample(canvas, {color, lineStyle, fillMode}) {
 
   // Outline matching active lineStyle
   ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = texturePattern || baseColor;
+  ctx.lineWidth = texturePattern ? 4.5 : 3.5;
   if (lineStyle === 'glow') {
-    ctx.shadowColor = color;
+    ctx.shadowColor = baseColor;
     ctx.shadowBlur = 9;
   } else if (lineStyle === 'plastic') {
     ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
@@ -578,7 +626,7 @@ export class StyleStudioPreviewLoop {
     const state = this.getState();
     const isText = state.tool === 'text';
 
-    // Line Style example canvases (reflect current selected color)
+    // Line Style example canvases (reflect current selected color or texture)
     if (!isText && this.elements.lineStyleCanvases) {
       for (const [styleId, canvas] of this.elements.lineStyleCanvases.entries()) {
         drawPreviewSample(
@@ -586,10 +634,12 @@ export class StyleStudioPreviewLoop {
           {
             color: state.color,
             color2: state.color2,
+            textureId: state.textureId || null,
+            textureStyle: state.textureStyle || 'cartoon',
             lineStyle: styleId,
             anim: 'none',
             speed: state.speed,
-            strokeWidth: 8,
+            strokeWidth: state.textureId ? 12 : 8,
             isText: false,
           },
           0,
@@ -597,11 +647,13 @@ export class StyleStudioPreviewLoop {
       }
     }
 
-    // Shape Fill example canvases (reflect current selected color + line style)
+    // Shape Fill example canvases (reflect current selected color/texture + line style)
     if (this.elements.shapeFillCanvases) {
       for (const [fillMode, canvas] of this.elements.shapeFillCanvases.entries()) {
         drawShapeFillSample(canvas, {
           color: state.color,
+          textureId: state.textureId || null,
+          textureStyle: state.textureStyle || 'cartoon',
           lineStyle: state.lineStyle,
           fillMode,
         });
@@ -644,12 +696,14 @@ export class StyleStudioPreviewLoop {
       return;
     }
 
-    const mappedStroke = Math.max(3, Math.min(20, 2 + state.brushSize * 0.28));
+    const mappedStroke = Math.max(3, Math.min(22, 2 + state.brushSize * 0.28));
     drawPreviewSample(
       canvas,
       {
         color: state.color,
         color2: state.color2,
+        textureId: state.textureId || null,
+        textureStyle: state.textureStyle || 'cartoon',
         lineStyle: isText ? 'normal' : state.lineStyle,
         anim: state.drawAnim,
         speed: state.speed,
@@ -686,12 +740,14 @@ export class StyleStudioPreviewLoop {
           elapsedSec,
         );
       } else {
-        const mappedStroke = Math.max(3, Math.min(20, 2 + state.brushSize * 0.28));
+        const mappedStroke = Math.max(3, Math.min(22, 2 + state.brushSize * 0.28));
         drawPreviewSample(
           this.elements.heroCanvas,
           {
             color: state.color,
             color2: state.color2,
+            textureId: state.textureId || null,
+            textureStyle: state.textureStyle || 'cartoon',
             lineStyle: isText ? 'normal' : state.lineStyle,
             anim: state.drawAnim,
             speed: state.speed,
@@ -705,7 +761,7 @@ export class StyleStudioPreviewLoop {
       }
     }
 
-    // Real live animated Effect example canvases (reflect current color + lineStyle + speed)
+    // Real live animated Effect example canvases (reflect current color/texture + lineStyle + speed)
     if (this.elements.animCanvases) {
       for (const [animId, canvas] of this.elements.animCanvases.entries()) {
         drawPreviewSample(
@@ -713,10 +769,12 @@ export class StyleStudioPreviewLoop {
           {
             color: state.color,
             color2: state.color2,
+            textureId: state.textureId || null,
+            textureStyle: state.textureStyle || 'cartoon',
             lineStyle: isText ? 'normal' : state.lineStyle,
             anim: animId,
             speed: state.speed,
-            strokeWidth: isText ? 28 : 7,
+            strokeWidth: isText ? 28 : state.textureId ? 11 : 7,
             isText,
           },
           elapsedSec,

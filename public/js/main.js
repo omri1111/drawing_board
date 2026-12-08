@@ -43,7 +43,7 @@ const PALETTE = [
 ];
 
 const SIZE_CONFIG = {
-  brush: {min: 2, max: 64, step: 1, label: 'Размер кисти'},
+  brush: {min: 2, max: 96, step: 1, label: 'Размер кисти'},
   eraser: {min: 8, max: 80, step: 2, label: 'Размер ластика'},
   text: {min: 16, max: 84, step: 2, label: 'Размер текста'},
   stamp: {min: 20, max: 220, step: 4, label: 'Размер фигуры'},
@@ -210,6 +210,7 @@ function init() {
   const drawControlsSectionEl = document.getElementById('draw-controls-section');
   const colorSectionEl = document.getElementById('color-section');
   const btnColorPicker = document.getElementById('btn-color-picker');
+  const btnTexturePicker = document.getElementById('btn-texture-picker');
   const colorSwatchesEl = document.getElementById('color-swatches');
 
   // Board-Area Style Studio Window references
@@ -218,6 +219,11 @@ function init() {
   const studioHeroCanvas = document.getElementById('studio-hero-canvas');
   const studioCustomColorInput = document.getElementById('input-studio-custom-color');
   const studioColorArea = document.getElementById('studio-color-area');
+  const studioPaintModeGroupEl = document.getElementById('studio-paint-mode-group');
+  const studioColorPaneEl = document.getElementById('studio-color-pane');
+  const studioTexturePaneEl = document.getElementById('studio-texture-pane');
+  const studioTextureStyleGroupEl = document.getElementById('studio-texture-style-group');
+  const studioTextureGridEl = document.getElementById('studio-texture-grid');
   const studioLineStyleArea = document.getElementById('studio-line-style-area');
   const studioAnimArea = document.getElementById('studio-anim-area');
   const studioAnimExtras = document.getElementById('studio-anim-extras');
@@ -348,8 +354,30 @@ function init() {
   let focusPulseTimer = null;
   let rightPanelMode = 'stickers'; // 'stickers' | 'stamps'
   let stampLibraryLoop = null;
+  let studioPaintTab = 'color'; // 'color' | 'texture'
+  let prevBrushSizeBeforeTexture = null;
 
-  const studioTriggers = [brushPreviewBoxEl, btnColorPicker].filter(Boolean);
+  const studioTriggers = [
+    brushPreviewBoxEl,
+    btnColorPicker,
+    btnTexturePicker,
+  ].filter(Boolean);
+
+  function syncStudioPaintTabUi() {
+    const allowTexture = board ? board.tool !== 'stamp' : true;
+    const effectiveTab = allowTexture ? studioPaintTab : 'color';
+    studioPaintModeGroupEl?.classList.toggle('is-hidden', !allowTexture);
+    studioColorPaneEl?.classList.toggle('is-hidden', effectiveTab !== 'color');
+    studioTexturePaneEl?.classList.toggle('is-hidden', effectiveTab !== 'texture');
+
+    if (studioPaintModeGroupEl) {
+      for (const btn of studioPaintModeGroupEl.querySelectorAll('[data-paint-mode]')) {
+        const active = btn.dataset.paintMode === effectiveTab;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      }
+    }
+  }
 
   function syncStudioSectionsForTool() {
     if (!board) return;
@@ -367,6 +395,7 @@ function init() {
     studioLineStyleArea?.classList.toggle('is-hidden', !showLineStyle);
     studioAnimArea?.classList.toggle('is-hidden', !showDrawAnim);
     studioShapeFillArea?.classList.toggle('is-hidden', !showShapeFill);
+    syncStudioPaintTabUi();
   }
 
   function closeStyleStudio() {
@@ -383,10 +412,18 @@ function init() {
     }
   }
 
-  function openStyleStudio(triggerEl = null, focusAreaEl = null) {
+  function openStyleStudio(triggerEl = null, focusAreaEl = null, initialTab = null) {
     if (!styleStudioBackdrop) return;
     if (isMobileViewport()) {
       closeMobileDrawers();
+    }
+    if (initialTab === 'color' || initialTab === 'texture') {
+      studioPaintTab = board?.tool === 'stamp' ? 'color' : initialTab;
+    } else if (board) {
+      studioPaintTab =
+        board.tool !== 'stamp' && board.paintMode === 'texture'
+          ? 'texture'
+          : 'color';
     }
     syncStudioSectionsForTool();
     studioOpen = true;
@@ -421,12 +458,12 @@ function init() {
     }
   }
 
-  function toggleStyleStudio(triggerEl, focusAreaEl) {
+  function toggleStyleStudio(triggerEl, focusAreaEl, initialTab = null) {
     if (studioOpen && triggerEl?.classList.contains('is-open')) {
       closeStyleStudio();
       return;
     }
-    openStyleStudio(triggerEl, focusAreaEl);
+    openStyleStudio(triggerEl, focusAreaEl, initialTab);
   }
 
   btnCloseStyleStudio?.addEventListener('click', () => closeStyleStudio());
@@ -643,10 +680,16 @@ function init() {
   studioLoop = new StyleStudioPreviewLoop(
     () => {
       const isFill = board.tool === 'fill';
+      const usesTexture =
+        board.paintMode === 'texture' &&
+        board.tool !== 'stamp' &&
+        board.tool !== 'eraser';
       return {
         tool: board.tool,
         color: board.color,
         color2: board.drawAnimColor2,
+        textureId: usesTexture ? board.brushTexture : null,
+        textureStyle: board.brushTextureStyle,
         lineStyle: isFill ? 'normal' : board.lineStyle,
         drawAnim: isFill ? 'none' : board.drawAnim,
         speed: board.drawAnimSpeed,
@@ -674,8 +717,24 @@ function init() {
   }
 
   function updatePaletteTriggerTooltip() {
-    if (!btnColorPicker) return;
+    const isTextureActive =
+      board.paintMode === 'texture' && board.tool !== 'stamp';
+    const tileMeta = getTileMeta(board.brushTexture);
+    const tileStyleLbl = getTileStyleLabel(board.brushTextureStyle);
     const colorName = getColorDisplayName(board.color);
+
+    btnColorPicker?.classList.toggle('is-highlighted', !isTextureActive);
+    btnTexturePicker?.classList.toggle('is-highlighted', isTextureActive);
+
+    if (btnTexturePicker) {
+      const texSummary = tileMeta
+        ? `Текстура: ${tileMeta.name} (${tileStyleLbl})`
+        : 'Выбрать текстуру';
+      btnTexturePicker.title = texSummary;
+      btnTexturePicker.setAttribute('aria-label', texSummary);
+    }
+
+    if (!btnColorPicker) return;
     if (board.tool === 'stamp') {
       const stampMeta = getAnimatedStampMeta(board.stampId);
       const summary = `${stampMeta.label} · Цвет: ${colorName}`;
@@ -685,28 +744,97 @@ function init() {
     }
     const styleName = LINE_STYLE_LABELS[board.lineStyle] || 'Обычная';
     const animName = getDrawAnimLabel(board.drawAnim || 'none');
-    const summary = `Цвет: ${colorName} · ${styleName} · ${animName}`;
+    const paintLabel = isTextureActive && tileMeta
+      ? `Текстура: ${tileMeta.name}`
+      : `Цвет: ${colorName}`;
+    const summary = `${paintLabel} · ${styleName} · ${animName}`;
     btnColorPicker.title = summary;
     btnColorPicker.setAttribute('aria-label', summary);
   }
 
   function renderPalette() {
     colorSwatchesEl.innerHTML = '';
+    const isColorMode = board.paintMode !== 'texture' || board.tool === 'stamp';
     for (const c of PALETTE) {
+      const active =
+        isColorMode && c.hex.toLowerCase() === board.color.toLowerCase();
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `color-swatch${c.hex.toLowerCase() === board.color.toLowerCase() ? ' is-active' : ''}`;
+      btn.className = `color-swatch${active ? ' is-active' : ''}`;
       btn.style.backgroundColor = c.hex;
       btn.title = c.name;
       btn.setAttribute('aria-label', c.name);
       btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-checked', String(c.hex.toLowerCase() === board.color.toLowerCase()));
+      btn.setAttribute('aria-checked', String(active));
       btn.dataset.hex = c.hex;
       btn.addEventListener('click', () => {
         setActiveColor(c.hex);
       });
       colorSwatchesEl.appendChild(btn);
     }
+  }
+
+  function renderBrushTextureGrid() {
+    if (!studioTextureGridEl) return;
+    const styleId = board.brushTextureStyle || 'cartoon';
+    const isPixel = styleId === 'minecraft';
+    const isPhoto = styleId === 'realistic';
+    const isTextureMode = board.paintMode === 'texture';
+    studioTextureGridEl.innerHTML = '';
+
+    for (const tile of FILL_TILES) {
+      const active = isTextureMode && tile.id === board.brushTexture;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `studio-texture-card${active ? ' is-active' : ''}`;
+      btn.dataset.brushTextureId = tile.id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(active));
+      const fullLabel = `${tile.name} (${getTileStyleLabel(styleId)})`;
+      btn.title = fullLabel;
+      btn.setAttribute('aria-label', `Текстура «${tile.name}», стиль ${getTileStyleLabel(styleId)}`);
+
+      const thumb = document.createElement('span');
+      thumb.className = `studio-texture-thumb${isPixel ? ' is-pixelated' : ''}${isPhoto ? ' is-photo' : ''}`;
+      thumb.style.backgroundImage = `url("${getTilePreviewUrl(tile.id, styleId)}")`;
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'studio-texture-name';
+      nameEl.textContent = tile.name;
+
+      btn.append(thumb, nameEl);
+      btn.addEventListener('click', () => {
+        setActiveBrushTexture(tile.id);
+      });
+      studioTextureGridEl.appendChild(btn);
+    }
+  }
+
+  function updateBrushTextureUi() {
+    const isTextureMode = board.paintMode === 'texture' && board.tool !== 'stamp';
+    if (studioTextureStyleGroupEl) {
+      for (const btn of studioTextureStyleGroupEl.querySelectorAll('[data-brush-texture-style]')) {
+        const active = btn.dataset.brushTextureStyle === board.brushTextureStyle;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      }
+    }
+    if (studioTextureGridEl) {
+      for (const btn of studioTextureGridEl.querySelectorAll('[data-brush-texture-id]')) {
+        const active =
+          isTextureMode && btn.dataset.brushTextureId === board.brushTexture;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      }
+    }
+    for (const btn of colorSwatchesEl.querySelectorAll('.color-swatch')) {
+      const active =
+        !isTextureMode &&
+        btn.dataset.hex.toLowerCase() === board.color.toLowerCase();
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', String(active));
+    }
+    updatePaletteTriggerTooltip();
   }
 
   function updateBrushPreview() {
@@ -922,14 +1050,15 @@ function init() {
   }
 
   function setActiveColor(hex) {
+    const wasTexture = board.paintMode === 'texture';
+    board.setPaintMode('color');
     board.setColor(hex);
-    if (studioCustomColorInput) studioCustomColorInput.value = hex;
-    updatePaletteTriggerTooltip();
-    for (const btn of colorSwatchesEl.querySelectorAll('.color-swatch')) {
-      const active = btn.dataset.hex.toLowerCase() === hex.toLowerCase();
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-checked', String(active));
+    if (wasTexture && prevBrushSizeBeforeTexture != null) {
+      board.setBrushSize(prevBrushSizeBeforeTexture);
+      prevBrushSizeBeforeTexture = null;
     }
+    if (studioCustomColorInput) studioCustomColorInput.value = hex;
+    updateBrushTextureUi();
     if (board.tool === 'fill') {
       board.setFillMode('color');
       updateFillTileUi();
@@ -943,14 +1072,86 @@ function init() {
     stampLibraryLoop?.refreshNow();
   }
 
-  // Open Board-Area Style Studio Window from the live preview bar or palette button
+  function setActiveBrushTexture(tileId, {styleId = null} = {}) {
+    const wasColor = board.paintMode !== 'texture';
+    board.setPaintMode('texture');
+    if (tileId) {
+      board.setBrushTexture(tileId);
+      board.setFillTile(tileId);
+    }
+    if (styleId) {
+      board.setBrushTextureStyle(styleId);
+      board.setFillTileStyle(styleId);
+    } else {
+      board.setFillTileStyle(board.brushTextureStyle);
+    }
+    // Color-cycling animations hide textures; keep motion/sparkle/blink/flow effects intact
+    if (board.drawAnim === 'rainbow' || board.drawAnim === 'fade') {
+      board.setDrawAnim('none');
+    }
+    // Auto-bump thin brushes so textures like wood, leaves, water, and fire are clearly visible
+    if (
+      wasColor &&
+      (board.tool === 'pen' || board.tool === 'line') &&
+      board.brushSize < 18
+    ) {
+      prevBrushSizeBeforeTexture = board.brushSize;
+      board.setBrushSize(24);
+    }
+    if (board.tool === 'fill') {
+      board.setFillMode('tile');
+    }
+    if (styleId) {
+      renderBrushTextureGrid();
+      renderTilePalette();
+    }
+    updateBrushTextureUi();
+    updateFillTileUi();
+    updateLineStyleUi();
+    updateDrawAnimUi();
+    updateShapeFillUi();
+    updateSizeVisuals(board.tool);
+    updateBrushPreview();
+    studioLoop?.refreshNow();
+  }
+
+  // Open Board-Area Style Studio Window from the live preview bar, palette, or texture button
   brushPreviewBoxEl?.addEventListener('click', () => {
     if (board.tool === 'eraser') return;
     toggleStyleStudio(brushPreviewBoxEl, studioColorArea);
   });
 
   btnColorPicker?.addEventListener('click', () => {
-    toggleStyleStudio(btnColorPicker, studioColorArea);
+    toggleStyleStudio(btnColorPicker, studioColorArea, 'color');
+  });
+
+  btnTexturePicker?.addEventListener('click', () => {
+    if (board.tool === 'stamp') return;
+    if (board.paintMode !== 'texture') {
+      setActiveBrushTexture(board.brushTexture);
+    }
+    toggleStyleStudio(btnTexturePicker, studioColorArea, 'texture');
+  });
+
+  studioPaintModeGroupEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-paint-mode]');
+    if (!btn) return;
+    const mode = btn.dataset.paintMode === 'texture' ? 'texture' : 'color';
+    studioPaintTab = mode;
+    syncStudioPaintTabUi();
+    if (mode === 'texture') {
+      setActiveBrushTexture(board.brushTexture);
+    } else {
+      setActiveColor(board.color);
+    }
+  });
+
+  studioTextureStyleGroupEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-brush-texture-style]');
+    if (!btn) return;
+    setActiveBrushTexture(board.brushTexture, {
+      styleId: btn.dataset.brushTextureStyle,
+    });
   });
 
   studioCustomColorInput?.addEventListener('input', () => {
@@ -1066,9 +1267,22 @@ function init() {
     sizeCircleDotEl.style.width = `${compactDiameter}px`;
     sizeCircleDotEl.style.height = `${compactDiameter}px`;
 
+    const useTextureDot =
+      mode !== 'eraser' &&
+      mode !== 'stamp' &&
+      board.paintMode === 'texture' &&
+      Boolean(getTileMeta(board.brushTexture));
+    const texPreviewUrl = useTextureDot
+      ? getTilePreviewUrl(board.brushTexture, board.brushTextureStyle)
+      : '';
+    const texMeta = useTextureDot ? getTileMeta(board.brushTexture) : null;
+
     if (mode === 'eraser') {
       sizeCircleDotEl.style.background = '#e2e8f0';
       sizeCircleDotEl.style.border = '1.5px dashed #64748b';
+    } else if (useTextureDot) {
+      sizeCircleDotEl.style.background = `url("${texPreviewUrl}") center / cover no-repeat`;
+      sizeCircleDotEl.style.border = '1.5px solid rgba(15, 23, 42, 0.28)';
     } else {
       sizeCircleDotEl.style.background = board.color;
       sizeCircleDotEl.style.border =
@@ -1084,10 +1298,12 @@ function init() {
 
       if (isText) {
         const fontPx = Math.max(16, Math.min(54, Math.round(current * 0.65)));
+        const textPreviewColor =
+          useTextureDot && texMeta ? texMeta.fallbackColor : board.color;
         brushSizeFloatTextEl.style.fontSize = `${fontPx}px`;
-        brushSizeFloatTextEl.style.color = board.color;
+        brushSizeFloatTextEl.style.color = textPreviewColor;
         brushSizeFloatTextEl.style.textShadow =
-          board.color.toLowerCase() === '#ffffff'
+          textPreviewColor.toLowerCase() === '#ffffff'
             ? '0 0 2px rgba(15, 23, 42, 0.7)'
             : 'none';
       } else {
@@ -1097,6 +1313,9 @@ function init() {
         if (mode === 'eraser') {
           brushSizeFloatCircleEl.style.background = '#e2e8f0';
           brushSizeFloatCircleEl.style.border = '2px dashed #64748b';
+        } else if (useTextureDot) {
+          brushSizeFloatCircleEl.style.background = `url("${texPreviewUrl}") center / cover no-repeat`;
+          brushSizeFloatCircleEl.style.border = '1.5px solid rgba(15, 23, 42, 0.28)';
         } else {
           brushSizeFloatCircleEl.style.background = board.color;
           brushSizeFloatCircleEl.style.border =
@@ -1157,6 +1376,7 @@ function init() {
       syncStampSizeControls();
     } else {
       board.setBrushSize(px);
+      prevBrushSizeBeforeTexture = null;
     }
     updateSizeVisuals(board.tool);
     updateBrushPreview();
@@ -1319,6 +1539,7 @@ function init() {
 
     drawControlsSectionEl?.classList.toggle('is-hidden', !showControlsSection);
     colorSectionEl?.classList.toggle('is-hidden', !showColor);
+    btnTexturePicker?.classList.toggle('is-hidden', tool === 'stamp');
     sizeSectionEl?.classList.toggle('is-hidden', !showSizes);
 
     if (showSizes) {
@@ -1328,6 +1549,7 @@ function init() {
       syncStampSizeControls();
       setRightPanelMode('stamps', {openPanel: true});
     }
+    updateBrushTextureUi();
     updateLineStyleUi();
     updateDrawAnimUi();
     updateShapeFillUi();
@@ -1347,7 +1569,8 @@ function init() {
   }
 
   renderPalette();
-  updatePaletteTriggerTooltip();
+  renderBrushTextureGrid();
+  updateBrushTextureUi();
   renderDrawAnimColor2Swatches();
   renderTilePalette();
   renderStampLibraryGrid();
@@ -1355,6 +1578,11 @@ function init() {
   onRealisticTilesReady(() => {
     if (board.fillTileStyle === 'realistic') {
       renderTilePalette();
+    }
+    if (board.brushTextureStyle === 'realistic') {
+      renderBrushTextureGrid();
+      updateSizeVisuals(board.tool);
+      studioLoop?.refreshNow();
     }
   });
   preloadRealisticTiles();
@@ -1761,10 +1989,12 @@ function init() {
     board.renderFullState(sync.state);
     board.clearHistory();
     // Auto-flip pen color if it matches the new page background so strokes are immediately visible
-    if (targetBg.toLowerCase() === '#000000' && board.color.toLowerCase() === '#000000') {
-      setActiveColor('#ffffff');
-    } else if (targetBg.toLowerCase() === '#ffffff' && board.color.toLowerCase() === '#ffffff') {
-      setActiveColor('#000000');
+    if (board.paintMode !== 'texture') {
+      if (targetBg.toLowerCase() === '#000000' && board.color.toLowerCase() === '#000000') {
+        setActiveColor('#ffffff');
+      } else if (targetBg.toLowerCase() === '#ffffff' && board.color.toLowerCase() === '#ffffff') {
+        setActiveColor('#000000');
+      }
     }
     closeModal(modalClear);
     showToast(

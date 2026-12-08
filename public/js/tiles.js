@@ -14,6 +14,27 @@ export const TILE_STYLES = [
 
 export const FILL_TILES = [
   {
+    id: 'wood',
+    name: 'Дерево',
+    names: {en: 'wood', ru: 'дерево', he: 'עץ'},
+    fallbackColor: '#c88a4b',
+    flatMaskColor: [186, 134, 82],
+  },
+  {
+    id: 'bark',
+    name: 'Кора',
+    names: {en: 'bark', ru: 'кора', he: 'קליפת עץ'},
+    fallbackColor: '#6f4526',
+    flatMaskColor: [111, 69, 38],
+  },
+  {
+    id: 'leaves',
+    name: 'Листья',
+    names: {en: 'leaves', ru: 'листья', he: 'עלים'},
+    fallbackColor: '#2ea043',
+    flatMaskColor: [46, 160, 67],
+  },
+  {
     id: 'grass',
     name: 'Трава',
     names: {en: 'grass', ru: 'трава', he: 'דשא'},
@@ -21,18 +42,11 @@ export const FILL_TILES = [
     flatMaskColor: [101, 163, 73],
   },
   {
-    id: 'sky',
-    name: 'Небо',
-    names: {en: 'sky', ru: 'небо', he: 'שמיים'},
-    fallbackColor: '#6ec6ff',
-    flatMaskColor: [113, 189, 237],
-  },
-  {
-    id: 'sand',
-    name: 'Песок',
-    names: {en: 'sand', ru: 'песок', he: 'חול'},
-    fallbackColor: '#f4d58d',
-    flatMaskColor: [232, 204, 134],
+    id: 'flowers',
+    name: 'Цветы',
+    names: {en: 'flowers', ru: 'цветы', he: 'פרחים'},
+    fallbackColor: '#ec4899',
+    flatMaskColor: [176, 118, 148],
   },
   {
     id: 'water',
@@ -49,11 +63,25 @@ export const FILL_TILES = [
     flatMaskColor: [229, 98, 52],
   },
   {
-    id: 'snow',
-    name: 'Снег',
-    names: {en: 'snow', ru: 'снег', he: 'שלג'},
-    fallbackColor: '#e8f4fd',
-    flatMaskColor: [214, 232, 245],
+    id: 'lava',
+    name: 'Лава',
+    names: {en: 'lava', ru: 'лава', he: 'לבה'},
+    fallbackColor: '#dc2626',
+    flatMaskColor: [168, 58, 36],
+  },
+  {
+    id: 'dirt',
+    name: 'Земля',
+    names: {en: 'dirt', ru: 'земля', he: 'אדמה'},
+    fallbackColor: '#7c4f2b',
+    flatMaskColor: [124, 79, 43],
+  },
+  {
+    id: 'sand',
+    name: 'Песок',
+    names: {en: 'sand', ru: 'песок', he: 'חול'},
+    fallbackColor: '#f4d58d',
+    flatMaskColor: [232, 204, 134],
   },
   {
     id: 'rocks',
@@ -70,11 +98,25 @@ export const FILL_TILES = [
     flatMaskColor: [184, 88, 66],
   },
   {
-    id: 'wood',
-    name: 'Дерево',
-    names: {en: 'wood', ru: 'дерево', he: 'עץ'},
-    fallbackColor: '#c88a4b',
-    flatMaskColor: [186, 134, 82],
+    id: 'snow',
+    name: 'Снег',
+    names: {en: 'snow', ru: 'снег', he: 'שלג'},
+    fallbackColor: '#e8f4fd',
+    flatMaskColor: [214, 232, 245],
+  },
+  {
+    id: 'ice',
+    name: 'Лёд',
+    names: {en: 'ice', ru: 'лёд', he: 'קרח'},
+    fallbackColor: '#7dd3fc',
+    flatMaskColor: [138, 224, 238],
+  },
+  {
+    id: 'sky',
+    name: 'Небо',
+    names: {en: 'sky', ru: 'небо', he: 'שמיים'},
+    fallbackColor: '#6ec6ff',
+    flatMaskColor: [113, 189, 237],
   },
   {
     id: 'night',
@@ -84,18 +126,32 @@ export const FILL_TILES = [
     flatMaskColor: [38, 44, 92],
   },
   {
-    id: 'lava',
-    name: 'Лава',
-    names: {en: 'lava', ru: 'лава', he: 'לבה'},
-    fallbackColor: '#dc2626',
-    flatMaskColor: [168, 58, 36],
+    id: 'gold',
+    name: 'Золото',
+    names: {en: 'gold', ru: 'золото', he: 'זהב'},
+    fallbackColor: '#eab308',
+    flatMaskColor: [224, 176, 36],
   },
   {
-    id: 'ice',
-    name: 'Лёд',
-    names: {en: 'ice', ru: 'лёд', he: 'קרח'},
-    fallbackColor: '#7dd3fc',
-    flatMaskColor: [138, 224, 238],
+    id: 'metal',
+    name: 'Металл',
+    names: {en: 'metal', ru: 'металл', he: 'מתכת'},
+    fallbackColor: '#94a3b8',
+    flatMaskColor: [152, 164, 178],
+  },
+  {
+    id: 'fur',
+    name: 'Мех',
+    names: {en: 'fur', ru: 'мех', he: 'פרווה'},
+    fallbackColor: '#b97a45',
+    flatMaskColor: [185, 122, 69],
+  },
+  {
+    id: 'rainbow',
+    name: 'Радуга',
+    names: {en: 'rainbow', ru: 'радуга', he: 'קשת'},
+    fallbackColor: '#ec4899',
+    flatMaskColor: [214, 108, 168],
   },
 ];
 
@@ -103,6 +159,9 @@ const VALID_STYLES = new Set(TILE_STYLES.map((s) => s.id));
 const TILE_META_MAP = new Map(FILL_TILES.map((t) => [t.id, t]));
 const TILE_CANVAS_CACHE = new Map();
 const TILE_PREVIEW_CACHE = new Map();
+const BRUSH_SCALED_CANVAS_CACHE = new Map();
+const BRUSH_PATTERN_CACHE = new Map();
+let sharedPatternCtx = null;
 
 export function normalizeTileStyle(style) {
   return VALID_STYLES.has(style) ? style : 'cartoon';
@@ -843,6 +902,376 @@ function cartoonIce(ctx, S) {
   }
 }
 
+function cartoonBark(ctx, S) {
+  const rng = createRng(1301);
+  ctx.fillStyle = '#6b4226';
+  ctx.fillRect(0, 0, S, S);
+
+  // Vertical storybook bark ridges
+  const cols = 8;
+  const colW = S / cols;
+  const shades = ['#7c4d2b', '#633c20', '#8b5732', '#5b361c'];
+  for (let i = 0; i < cols; i++) {
+    const x0 = i * colW;
+    ctx.fillStyle = shades[i % shades.length];
+    ctx.fillRect(x0, 0, colW, S);
+
+    ctx.strokeStyle = 'rgba(42, 22, 10, 0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let y = 0; y <= S; y += 4) {
+      const dx = Math.sin((y / S) * Math.PI * 2 + i * 1.4) * 2.4;
+      if (y === 0) ctx.moveTo(x0 + dx, y);
+      else ctx.lineTo(x0 + dx, y);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(217, 165, 114, 0.25)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let y = 0; y <= S; y += 4) {
+      const dx = Math.sin((y / S) * Math.PI * 2 + i * 1.4) * 2.4 + 3.2;
+      if (y === 0) ctx.moveTo(x0 + dx, y);
+      else ctx.lineTo(x0 + dx, y);
+    }
+    ctx.stroke();
+  }
+
+  // Bark knot & subtle cracks
+  for (const knot of [
+    {x: 36, y: 42, rx: 7, ry: 11},
+    {x: 98, y: 94, rx: 6, ry: 9},
+  ]) {
+    drawWrapped(ctx, (c) => {
+      c.fillStyle = '#3f2210';
+      c.beginPath();
+      c.ellipse(knot.x, knot.y, knot.rx, knot.ry, 0.08, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#9c663c';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.ellipse(knot.x, knot.y, knot.rx + 2.5, knot.ry + 3, 0.08, 0, Math.PI * 2);
+      c.stroke();
+    });
+  }
+  for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(40, 20, 8, 0.35)' : 'rgba(180, 128, 78, 0.22)';
+    ctx.fillRect(rng() * S, rng() * S, 1.8, 6 + rng() * 10);
+  }
+}
+
+function cartoonLeaves(ctx, S) {
+  const rng = createRng(1302);
+  ctx.fillStyle = '#15803d';
+  ctx.fillRect(0, 0, S, S);
+
+  const drawLeaf = (x, y, rx, ry, rot, fill, vein) => {
+    drawWrapped(ctx, (c) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(rot);
+      c.fillStyle = fill;
+      c.beginPath();
+      c.moveTo(-rx, 0);
+      c.quadraticCurveTo(0, -ry * 1.35, rx, 0);
+      c.quadraticCurveTo(0, ry * 1.35, -rx, 0);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(20, 83, 45, 0.35)';
+      c.lineWidth = 1;
+      c.stroke();
+
+      c.strokeStyle = vein;
+      c.lineWidth = 1.1;
+      c.beginPath();
+      c.moveTo(-rx * 0.72, 0);
+      c.lineTo(rx * 0.78, 0);
+      c.stroke();
+      c.restore();
+    });
+  };
+
+  const backColors = ['#166534', '#15803d', '#1e7e34'];
+  const midColors = ['#22c55e', '#16a34a', '#2eb84a'];
+  const topColors = ['#4ade80', '#86efac', '#65d85a'];
+
+  for (let i = 0; i < 26; i++) {
+    drawLeaf(
+      rng() * S,
+      rng() * S,
+      12 + rng() * 6,
+      6.5 + rng() * 3.5,
+      rng() * Math.PI * 2,
+      backColors[i % backColors.length],
+      'rgba(134, 239, 172, 0.28)',
+    );
+  }
+  for (let i = 0; i < 26; i++) {
+    drawLeaf(
+      rng() * S,
+      rng() * S,
+      11 + rng() * 5.5,
+      6 + rng() * 3,
+      rng() * Math.PI * 2,
+      midColors[i % midColors.length],
+      'rgba(187, 247, 208, 0.42)',
+    );
+  }
+  for (let i = 0; i < 16; i++) {
+    drawLeaf(
+      rng() * S,
+      rng() * S,
+      9 + rng() * 4.5,
+      5 + rng() * 2.5,
+      rng() * Math.PI * 2,
+      topColors[i % topColors.length],
+      'rgba(240, 253, 244, 0.6)',
+    );
+  }
+}
+
+function cartoonFlowers(ctx, S) {
+  const rng = createRng(1303);
+  ctx.fillStyle = '#3fb950';
+  ctx.fillRect(0, 0, S, S);
+
+  // Soft foliage puffs underneath
+  for (let i = 0; i < 22; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const r = 10 + rng() * 10;
+    drawWrapped(ctx, (c) => {
+      c.fillStyle = i % 2 === 0 ? '#2ea043' : '#56d364';
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+
+  const blooms = [
+    {x: 20, y: 22, r: 9, petal: '#f472b6', center: '#fde047'},
+    {x: 64, y: 18, r: 8.5, petal: '#ffffff', center: '#f59e0b'},
+    {x: 108, y: 28, r: 9.5, petal: '#fb7185', center: '#fef08a'},
+    {x: 38, y: 58, r: 10, petal: '#c084fc', center: '#fde047'},
+    {x: 86, y: 62, r: 9, petal: '#facc15', center: '#f97316'},
+    {x: 16, y: 98, r: 9, petal: '#38bdf8', center: '#fef08a'},
+    {x: 62, y: 104, r: 10.5, petal: '#f43f5e', center: '#fde047'},
+    {x: 112, y: 98, r: 8.5, petal: '#fbcfe8', center: '#f59e0b'},
+  ];
+
+  for (const b of blooms) {
+    drawWrapped(ctx, (c) => {
+      c.fillStyle = b.petal;
+      for (let p = 0; p < 6; p++) {
+        const ang = (p * Math.PI * 2) / 6;
+        c.beginPath();
+        c.arc(
+          b.x + Math.cos(ang) * (b.r * 0.65),
+          b.y + Math.sin(ang) * (b.r * 0.65),
+          b.r * 0.48,
+          0,
+          Math.PI * 2,
+        );
+        c.fill();
+      }
+      c.fillStyle = b.center;
+      c.beginPath();
+      c.arc(b.x, b.y, b.r * 0.42, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+}
+
+function cartoonDirt(ctx, S) {
+  const rng = createRng(1304);
+  ctx.fillStyle = '#85522d';
+  ctx.fillRect(0, 0, S, S);
+
+  for (let i = 0; i < 20; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const rx = 12 + rng() * 16;
+    const ry = 8 + rng() * 10;
+    drawWrapped(ctx, (c) => {
+      c.fillStyle = i % 2 === 0 ? 'rgba(101, 58, 28, 0.45)' : 'rgba(161, 108, 63, 0.32)';
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+
+  // Cute pebbles & soil clods
+  const pebbles = ['#5c381c', '#a46c3c', '#9ca3af', '#6b7280', '#4a2b13'];
+  for (let i = 0; i < 36; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const rx = 2.5 + rng() * 4.5;
+    const ry = 2 + rng() * 3.5;
+    const col = pebbles[i % pebbles.length];
+    drawWrapped(ctx, (c) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+  for (let i = 0; i < 80; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(42, 22, 10, 0.35)' : 'rgba(217, 174, 126, 0.28)';
+    ctx.fillRect(rng() * S, rng() * S, 2, 2);
+  }
+}
+
+function cartoonGold(ctx, S) {
+  const grad = ctx.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#f59e0b');
+  grad.addColorStop(0.28, '#fde047');
+  grad.addColorStop(0.5, '#facc15');
+  grad.addColorStop(0.76, '#fef08a');
+  grad.addColorStop(1, '#f59e0b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+
+  // Diagonal glossy metallic sheen bands
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+  for (let i = -1; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 64, 0);
+    ctx.lineTo(i * 64 + 18, 0);
+    ctx.lineTo(i * 64 - 46, S);
+    ctx.lineTo(i * 64 - 64, S);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Faceted treasure shimmer + white 4-point glints
+  for (const [cx, cy, r] of [
+    [26, 26, 8],
+    [88, 42, 6],
+    [48, 92, 7.5],
+    [108, 104, 6.5],
+  ]) {
+    drawWrapped(ctx, (c) => {
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.moveTo(cx, cy - r);
+      c.quadraticCurveTo(cx, cy, cx + r, cy);
+      c.quadraticCurveTo(cx, cy, cx, cy + r);
+      c.quadraticCurveTo(cx, cy, cx - r, cy);
+      c.quadraticCurveTo(cx, cy, cx, cy - r);
+      c.fill();
+    });
+  }
+}
+
+function cartoonMetal(ctx, S) {
+  const grad = ctx.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#94a3b8');
+  grad.addColorStop(0.3, '#e2e8f0');
+  grad.addColorStop(0.55, '#cbd5e1');
+  grad.addColorStop(0.8, '#f8fafc');
+  grad.addColorStop(1, '#94a3b8');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+
+  // Steel plate grid seams
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, S / 2 - 2, S / 2 - 2);
+  ctx.strokeRect(S / 2 + 1, 1, S / 2 - 2, S / 2 - 2);
+  ctx.strokeRect(1, S / 2 + 1, S / 2 - 2, S / 2 - 2);
+  ctx.strokeRect(S / 2 + 1, S / 2 + 1, S / 2 - 2, S / 2 - 2);
+
+  // Subtle brushed horizontal lines
+  for (let y = 4; y < S; y += 6) {
+    ctx.strokeStyle = y % 12 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(71,85,105,0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(S, y);
+    ctx.stroke();
+  }
+
+  // Shiny corner rivets
+  const rivets = [
+    [10, 10], [54, 10], [10, 54], [54, 54],
+    [74, 10], [118, 10], [74, 54], [118, 54],
+    [10, 74], [54, 74], [10, 118], [54, 118],
+    [74, 74], [118, 74], [74, 118], [118, 118],
+  ];
+  for (const [rx, ry] of rivets) {
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.arc(rx + 0.8, ry + 0.8, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(rx - 0.9, ry - 0.9, 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function cartoonFur(ctx, S) {
+  const rng = createRng(1307);
+  ctx.fillStyle = '#c4864b';
+  ctx.fillRect(0, 0, S, S);
+
+  // Soft plush directional tufts
+  const tuftColors = ['#9c6232', '#b5743c', '#d69b61', '#e8b882', '#8a5226'];
+  for (let i = 0; i < 120; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const len = 8 + rng() * 10;
+    const sway = (rng() - 0.5) * 4;
+    const col = tuftColors[i % tuftColors.length];
+    drawWrapped(ctx, (c) => {
+      c.strokeStyle = col;
+      c.lineWidth = 2.6 + rng() * 1.4;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + sway * 0.5, y + len * 0.5, x + sway, y + len);
+      c.stroke();
+    });
+  }
+}
+
+function cartoonRainbow(ctx, S) {
+  const bands = ['#ff3b30', '#ff9500', '#ffd60a', '#34c759', '#00c7be', '#007aff', '#af52de', '#ff2d55'];
+  const bandH = S / bands.length;
+  for (let i = 0; i < bands.length; i++) {
+    ctx.fillStyle = bands[i];
+    ctx.fillRect(0, i * bandH, S, bandH + 1);
+  }
+  // Soft wavy shimmer & little magic stars
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  for (let x = 0; x < S; x += 32) {
+    ctx.beginPath();
+    ctx.ellipse(x + 16, S * 0.5, 9, S * 0.65, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const [sx, sy, r] of [
+    [24, 28, 5.5],
+    [84, 54, 4.5],
+    [46, 98, 5],
+    [108, 18, 4],
+  ]) {
+    drawWrapped(ctx, (c) => {
+      c.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      c.beginPath();
+      c.moveTo(sx, sy - r);
+      c.quadraticCurveTo(sx, sy, sx + r, sy);
+      c.quadraticCurveTo(sx, sy, sx, sy + r);
+      c.quadraticCurveTo(sx, sy, sx - r, sy);
+      c.quadraticCurveTo(sx, sy, sx, sy - r);
+      c.fill();
+    });
+  }
+}
+
 /* ==========================================================================
    STYLE 2: MINECRAFT (Authentic 16x16 Voxel Pixel-Art Block Textures)
    ========================================================================== */
@@ -1042,6 +1471,94 @@ function minecraftIce(ctx, S) {
     if (h > 0.42) return '#8bc6fc';
     if (h > 0.16) return '#75b5f8';
     return '#62a5f2';
+  });
+}
+
+function minecraftBark(ctx, S) {
+  const cols = ['#5c3d22', '#4c321b', '#6d4a2a', '#3f2814', '#7a5532'];
+  paintPixelGrid(ctx, S, 16, (x, y) => {
+    const ridge = x % 4;
+    const h = hash2d(x, y, 131);
+    if (ridge === 0) return h > 0.4 ? '#3d2613' : '#4a2f18';
+    if (ridge === 2) return h > 0.5 ? '#75502e' : '#664425';
+    return cols[Math.floor(h * cols.length)];
+  });
+}
+
+function minecraftLeaves(ctx, S) {
+  const shades = ['#2d6e1e', '#3a8426', '#4a9b30', '#1f5414', '#5bb13d', '#245e18'];
+  paintPixelGrid(ctx, S, 16, (x, y) => {
+    const h = hash2d(x, y, 132);
+    if ((x + y * 3) % 7 === 0 && h < 0.45) return '#184210';
+    return shades[Math.floor(h * shades.length)];
+  });
+}
+
+function minecraftFlowers(ctx, S) {
+  paintPixelGrid(ctx, S, 16, (x, y) => {
+    const centers = [
+      [3, 3, '#f43f5e'],
+      [11, 4, '#facc15'],
+      [7, 10, '#c084fc'],
+      [13, 12, '#38bdf8'],
+      [2, 13, '#ffffff'],
+    ];
+    for (const [fx, fy, col] of centers) {
+      if (x === fx && y === fy) return '#fde047';
+      if (Math.abs(x - fx) + Math.abs(y - fy) === 1) return col;
+    }
+    const g = ['#488a24', '#569c2d', '#3e771f', '#64ab36'];
+    return g[Math.floor(hash2d(x, y, 133) * g.length)];
+  });
+}
+
+function minecraftDirt(ctx, S) {
+  const shades = ['#7d5434', '#6f482a', '#8d613e', '#5f3c21', '#966b47'];
+  paintPixelGrid(ctx, S, 16, (x, y) => {
+    const h = hash2d(x, y, 134);
+    if (h > 0.94) return '#9ca3af'; // tiny stone pixel
+    return shades[Math.floor(h * shades.length)];
+  });
+}
+
+function minecraftGold(ctx, S) {
+  paintPixelGrid(ctx, S, 16, (x, y) => {
+    if (x === 0 || y === 0) return '#fef08a';
+    if (x === 15 || y === 15) return '#b45309';
+    if (x === 1 || y === 1) return '#fde047';
+    if (x === 14 || y === 14) return '#d97706';
+    const diag = (x + y) % 16;
+    if (diag >= 5 && diag <= 7) return '#fef9c3';
+    const h = hash2d(x, y, 135);
+    return h > 0.65 ? '#facc15' : h > 0.25 ? '#eab308' : '#f59e0b';
+  });
+}
+
+function minecraftMetal(ctx, S) {
+  paintPixelGrid(ctx, S, 16, (x, y) => {
+    if (x === 0 || y === 0) return '#f8fafc';
+    if (x === 15 || y === 15) return '#64748b';
+    if ((x === 2 || x === 13) && (y === 2 || y === 13)) return '#475569';
+    const h = hash2d(x, y, 136);
+    return h > 0.72 ? '#e2e8f0' : h > 0.3 ? '#cbd5e1' : '#94a3b8';
+  });
+}
+
+function minecraftFur(ctx, S) {
+  const shades = ['#b5753d', '#9e6230', '#c9884e', '#8c5325', '#d99c64'];
+  paintPixelGrid(ctx, S, 16, (x, y) => {
+    const stripe = (x + Math.floor(y / 2)) % 3 === 0 ? 1 : 0;
+    const h = hash2d(x, y, 137);
+    const idx = Math.min(shades.length - 1, Math.floor(h * 4) + stripe);
+    return shades[idx];
+  });
+}
+
+function minecraftRainbow(ctx, S) {
+  const colors = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899'];
+  paintPixelGrid(ctx, S, 16, (x, y) => {
+    const idx = Math.floor(((y + Math.floor(x / 4)) % 16) / 2) % colors.length;
+    return colors[idx];
   });
 }
 
@@ -1682,6 +2199,259 @@ function realIce(ctx, S) {
   }
 }
 
+function realBark(ctx, S) {
+  const rng = createRng(213);
+  ctx.fillStyle = '#4a2e1b';
+  ctx.fillRect(0, 0, S, S);
+
+  // Organic deep vertical bark plates & ridges
+  for (let i = 0; i < 34; i++) {
+    const x = rng() * S;
+    const w = 3 + rng() * 6;
+    drawWrapped(ctx, (c) => {
+      const g = c.createLinearGradient(x, 0, x + w, 0);
+      g.addColorStop(0, '#2a170c');
+      g.addColorStop(0.35, '#6e472b');
+      g.addColorStop(0.65, '#845838');
+      g.addColorStop(1, '#331d10');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(x, 0);
+      for (let y = 0; y <= S; y += 8) {
+        c.lineTo(x + Math.sin((y / S) * Math.PI * 2 + i) * 2.5, y);
+      }
+      for (let y = S; y >= 0; y -= 8) {
+        c.lineTo(x + w + Math.sin((y / S) * Math.PI * 2 + i + 0.5) * 2.2, y);
+      }
+      c.closePath();
+      c.fill();
+    });
+  }
+  for (let i = 0; i < 240; i++) {
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(214, 174, 134, 0.16)' : 'rgba(24, 12, 6, 0.34)';
+    ctx.fillRect(rng() * S, rng() * S, 1.2, 3 + rng() * 6);
+  }
+}
+
+function realLeaves(ctx, S) {
+  const rng = createRng(214);
+  ctx.fillStyle = '#103b19';
+  ctx.fillRect(0, 0, S, S);
+
+  const drawBotanicalLeaf = (x, y, rx, ry, rot, dark, light) => {
+    drawWrapped(ctx, (c) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(rot);
+      const g = c.createLinearGradient(-rx, -ry, rx, ry);
+      g.addColorStop(0, light);
+      g.addColorStop(0.55, dark);
+      g.addColorStop(1, '#0e3616');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(-rx, 0);
+      c.bezierCurveTo(-rx * 0.4, -ry * 1.3, rx * 0.4, -ry * 1.15, rx, 0);
+      c.bezierCurveTo(rx * 0.4, ry * 1.15, -rx * 0.4, ry * 1.3, -rx, 0);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(220, 252, 231, 0.28)';
+      c.lineWidth = 0.8;
+      c.beginPath();
+      c.moveTo(-rx * 0.8, 0);
+      c.lineTo(rx * 0.85, 0);
+      c.stroke();
+      c.restore();
+    });
+  };
+
+  for (let i = 0; i < 42; i++) {
+    drawBotanicalLeaf(rng() * S, rng() * S, 10 + rng() * 6, 5 + rng() * 3, rng() * Math.PI * 2, '#165323', '#237532');
+  }
+  for (let i = 0; i < 36; i++) {
+    drawBotanicalLeaf(rng() * S, rng() * S, 9 + rng() * 5, 4.5 + rng() * 2.5, rng() * Math.PI * 2, '#227a30', '#48a842');
+  }
+  for (let i = 0; i < 20; i++) {
+    drawBotanicalLeaf(rng() * S, rng() * S, 8 + rng() * 4, 4 + rng() * 2, rng() * Math.PI * 2, '#3a9b3c', '#82d158');
+  }
+}
+
+function realFlowers(ctx, S) {
+  const rng = createRng(215);
+  realLeaves(ctx, S);
+  const palettes = [
+    ['#ec4899', '#fbcfe8', '#fde047'],
+    ['#f43f5e', '#fecdd3', '#fef08a'],
+    ['#a855f7', '#e9d5ff', '#fde047'],
+    ['#fb923c', '#ffedd5', '#7c2d12'],
+    ['#ffffff', '#e0f2fe', '#f59e0b'],
+  ];
+  for (let i = 0; i < 14; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const r = 6 + rng() * 5;
+    const [pDark, pLight, center] = palettes[i % palettes.length];
+    drawWrapped(ctx, (c) => {
+      for (let p = 0; p < 7; p++) {
+        const ang = (p * Math.PI * 2) / 7;
+        const px = x + Math.cos(ang) * r * 0.62;
+        const py = y + Math.sin(ang) * r * 0.62;
+        const g = c.createRadialGradient(px, py, 0.5, px, py, r * 0.55);
+        g.addColorStop(0, pLight);
+        g.addColorStop(1, pDark);
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(px, py, r * 0.52, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillStyle = center;
+      c.beginPath();
+      c.arc(x, y, r * 0.36, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+}
+
+function realDirt(ctx, S) {
+  const rng = createRng(216);
+  ctx.fillStyle = '#5a3a22';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 30; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const r = 10 + rng() * 18;
+    drawWrapped(ctx, (c) => {
+      const g = c.createRadialGradient(x, y, 1, x, y, r);
+      g.addColorStop(0, i % 2 === 0 ? 'rgba(42, 24, 12, 0.45)' : 'rgba(130, 88, 52, 0.35)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+  const specks = ['#3a2212', '#7a5234', '#9c734e', '#4d301a', '#8c857d'];
+  for (let i = 0; i < 520; i++) {
+    ctx.fillStyle = specks[Math.floor(rng() * specks.length)];
+    ctx.globalAlpha = 0.35 + rng() * 0.5;
+    const sz = 0.9 + rng() * 1.8;
+    ctx.fillRect(rng() * S, rng() * S, sz, sz);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function realGold(ctx, S) {
+  const rng = createRng(217);
+  const grad = ctx.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#925d0c');
+  grad.addColorStop(0.22, '#f5c23b');
+  grad.addColorStop(0.42, '#fff3b0');
+  grad.addColorStop(0.62, '#c78a1a');
+  grad.addColorStop(0.84, '#fce068');
+  grad.addColorStop(1, '#925d0c');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+
+  for (let i = 0; i < 140; i++) {
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 252, 224, 0.16)' : 'rgba(120, 66, 8, 0.14)';
+    ctx.lineWidth = 0.8 + rng() * 1.1;
+    const y = rng() * S;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(S, y + (rng() - 0.5) * 4);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 12; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    drawWrapped(ctx, (c) => {
+      const g = c.createRadialGradient(x, y, 0.5, x, y, 7);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, 7, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+}
+
+function realMetal(ctx, S) {
+  const rng = createRng(218);
+  const grad = ctx.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#64748b');
+  grad.addColorStop(0.28, '#cbd5e1');
+  grad.addColorStop(0.48, '#f8fafc');
+  grad.addColorStop(0.7, '#94a3b8');
+  grad.addColorStop(1, '#64748b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+
+  // Fine brushed stainless steel micro-scratches
+  for (let i = 0; i < 240; i++) {
+    const y = rng() * S;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.18)' : 'rgba(30, 41, 59, 0.14)';
+    ctx.lineWidth = 0.7 + rng() * 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(S, y);
+    ctx.stroke();
+  }
+}
+
+function realFur(ctx, S) {
+  const rng = createRng(219);
+  ctx.fillStyle = '#7c4c24';
+  ctx.fillRect(0, 0, S, S);
+
+  const hairs = ['#563114', '#7a4921', '#9c6233', '#bf834b', '#dba46d', '#edd0a8', '#683c19'];
+  for (let i = 0; i < 420; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const len = 7 + rng() * 11;
+    const dx = (rng() - 0.5) * 4.5;
+    drawWrapped(ctx, (c) => {
+      c.strokeStyle = hairs[Math.floor(rng() * hairs.length)];
+      c.lineWidth = 0.8 + rng() * 1.1;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + dx * 0.5, y + len * 0.5, x + dx, y + len);
+      c.stroke();
+    });
+  }
+}
+
+function realRainbow(ctx, S) {
+  const grad = ctx.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#ff3b30');
+  grad.addColorStop(0.16, '#ff9500');
+  grad.addColorStop(0.32, '#ffd60a');
+  grad.addColorStop(0.48, '#22c55e');
+  grad.addColorStop(0.64, '#06b6d4');
+  grad.addColorStop(0.8, '#6366f1');
+  grad.addColorStop(0.92, '#ec4899');
+  grad.addColorStop(1, '#ff3b30');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+
+  // Soft prismatic light sheen
+  const rng = createRng(220);
+  for (let i = 0; i < 20; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    const r = 10 + rng() * 18;
+    drawWrapped(ctx, (c) => {
+      const g = c.createRadialGradient(x, y, 1, x, y, r);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+}
+
 const PAINTERS_BY_STYLE = {
   cartoon: {
     grass: cartoonGrass,
@@ -1696,6 +2466,14 @@ const PAINTERS_BY_STYLE = {
     night: cartoonNight,
     lava: cartoonLava,
     ice: cartoonIce,
+    bark: cartoonBark,
+    leaves: cartoonLeaves,
+    flowers: cartoonFlowers,
+    dirt: cartoonDirt,
+    gold: cartoonGold,
+    metal: cartoonMetal,
+    fur: cartoonFur,
+    rainbow: cartoonRainbow,
   },
   minecraft: {
     grass: minecraftGrass,
@@ -1710,6 +2488,14 @@ const PAINTERS_BY_STYLE = {
     night: minecraftNight,
     lava: minecraftLava,
     ice: minecraftIce,
+    bark: minecraftBark,
+    leaves: minecraftLeaves,
+    flowers: minecraftFlowers,
+    dirt: minecraftDirt,
+    gold: minecraftGold,
+    metal: minecraftMetal,
+    fur: minecraftFur,
+    rainbow: minecraftRainbow,
   },
   realistic: {
     grass: realGrass,
@@ -1724,6 +2510,14 @@ const PAINTERS_BY_STYLE = {
     night: realNight,
     lava: realLava,
     ice: realIce,
+    bark: realBark,
+    leaves: realLeaves,
+    flowers: realFlowers,
+    dirt: realDirt,
+    gold: realGold,
+    metal: realMetal,
+    fur: realFur,
+    rainbow: realRainbow,
   },
 };
 
@@ -1959,6 +2753,7 @@ function loadPhotoSheet(url) {
       if (paintSeamlessPhotoTile(canvas, img, spec)) {
         PHOTO_TILE_APPLIED.add(tileId);
         TILE_PREVIEW_CACHE.delete(cacheKey);
+        invalidateBrushCachesForTile(tileId, 'realistic');
         updatedTileIds.push(tileId);
       }
     }
@@ -1971,6 +2766,16 @@ function loadPhotoSheet(url) {
   };
   img.src = url;
   return entry;
+}
+
+function invalidateBrushCachesForTile(tileId, tileStyle) {
+  const prefix = `${tileStyle}:${tileId}:`;
+  for (const key of Array.from(BRUSH_SCALED_CANVAS_CACHE.keys())) {
+    if (key.startsWith(prefix)) BRUSH_SCALED_CANVAS_CACHE.delete(key);
+  }
+  for (const key of Array.from(BRUSH_PATTERN_CACHE.keys())) {
+    if (key.startsWith(prefix)) BRUSH_PATTERN_CACHE.delete(key);
+  }
 }
 
 export function preloadRealisticTiles() {
@@ -1993,6 +2798,7 @@ export function getTileCanvas(tileId, tileStyle = 'cartoon') {
           if (paintSeamlessPhotoTile(cached, entry.img, spec)) {
             PHOTO_TILE_APPLIED.add(tileId);
             TILE_PREVIEW_CACHE.delete(cacheKey);
+            invalidateBrushCachesForTile(tileId, 'realistic');
           }
         }
       }
@@ -2001,13 +2807,14 @@ export function getTileCanvas(tileId, tileStyle = 'cartoon') {
   }
 
   const isReal = normStyle === 'realistic';
-  const size = isReal ? PHOTO_TILE_SIZE : TILE_SIZE;
+  const hasPhotoSpec = isReal && Boolean(REAL_TILE_PHOTO_SPECS[tileId]);
+  const size = hasPhotoSpec ? PHOTO_TILE_SIZE : TILE_SIZE;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   TILE_CANVAS_CACHE.set(cacheKey, canvas);
 
-  if (isReal && REAL_TILE_PHOTO_SPECS[tileId]) {
+  if (hasPhotoSpec) {
     const spec = REAL_TILE_PHOTO_SPECS[tileId];
     const entry = loadPhotoSheet(spec.url);
     if (entry.status === 'loaded' && entry.img) {
@@ -2047,6 +2854,57 @@ export function getTilePreviewUrl(tileId, tileStyle = 'cartoon') {
   const url = canvas.toDataURL(normStyle === 'realistic' ? 'image/jpeg' : 'image/png', 0.88);
   TILE_PREVIEW_CACHE.set(cacheKey, url);
   return url;
+}
+
+/**
+ * Returns a crisp scaled tile canvas sized nicely for brush strokes, outlines,
+ * and text fills (e.g. 96px repeating patch so wood grain, leaves, fire, and
+ * water read clearly even inside medium-width strokes).
+ */
+export function getScaledTileCanvas(tileId, tileStyle = 'cartoon', targetSize = 96) {
+  const normStyle = normalizeTileStyle(tileStyle);
+  const px = Math.max(32, Math.min(256, Math.round(targetSize)));
+  const cacheKey = `${normStyle}:${tileId}:${px}`;
+  if (BRUSH_SCALED_CANVAS_CACHE.has(cacheKey)) {
+    return BRUSH_SCALED_CANVAS_CACHE.get(cacheKey);
+  }
+  const src = getTileCanvas(tileId, normStyle);
+  const out = document.createElement('canvas');
+  out.width = px;
+  out.height = px;
+  const ctx = out.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = normStyle !== 'minecraft';
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, px, px);
+  }
+  BRUSH_SCALED_CANVAS_CACHE.set(cacheKey, out);
+  return out;
+}
+
+/**
+ * Returns a cached repeating CanvasPattern ready for Canvas2D strokeStyle / fillStyle.
+ */
+export function getBrushTilePattern(tileId, tileStyle = 'cartoon', targetSize = 96) {
+  const normStyle = normalizeTileStyle(tileStyle);
+  const px = Math.max(32, Math.min(256, Math.round(targetSize)));
+  const cacheKey = `${normStyle}:${tileId}:${px}`;
+  if (BRUSH_PATTERN_CACHE.has(cacheKey)) {
+    return BRUSH_PATTERN_CACHE.get(cacheKey);
+  }
+  if (!sharedPatternCtx) {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 4;
+    sharedPatternCtx = c.getContext('2d');
+  }
+  if (!sharedPatternCtx) return null;
+  const scaled = getScaledTileCanvas(tileId, normStyle, px);
+  const pattern = sharedPatternCtx.createPattern(scaled, 'repeat');
+  if (pattern) {
+    BRUSH_PATTERN_CACHE.set(cacheKey, pattern);
+  }
+  return pattern;
 }
 
 /**

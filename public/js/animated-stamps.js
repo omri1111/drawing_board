@@ -22,10 +22,21 @@ export const ANIMATED_STAMPS = [
   {id: 'lava', label: 'Раскалённая лава', defaultColor: '#ff3b00', fixedPalette: true},
   {id: 'water', label: 'Волны воды', defaultColor: '#00b4ff', fixedPalette: true},
   {id: 'grass', label: 'Колышущаяся трава', defaultColor: '#00c853', fixedPalette: true},
+  {id: 'leaf', label: 'Живой листок', defaultColor: '#22c55e', randomRotation: true},
+  {id: 'leaf-heart', label: 'Листок-сердечко', defaultColor: '#16a34a', randomRotation: true},
   {id: 'rain', label: 'Падающие капли дождя', defaultColor: '#38bdf8', fixedPalette: true},
   {id: 'snow', label: 'Падающие снежинки', defaultColor: '#bae6fd', fixedPalette: true},
   {id: 'bubbles', label: 'Летящие пузырьки', defaultColor: '#38bdf8', fixedPalette: true},
   {id: 'lightning', label: 'Гроза и молния', defaultColor: '#dbeafe', fixedPalette: true},
+
+  // Christmas Tree Animated Decorations
+  {id: 'ornament-ball', label: 'Ёлочный шар', defaultColor: '#ef4444'},
+  {id: 'ornament-ball-rainbow', label: 'Радужный ёлочный шар', defaultColor: '#ff0099', fixedPalette: true},
+  {id: 'ornament-lights', label: 'Мигающие огоньки', defaultColor: '#ffd600', fixedPalette: true},
+  {id: 'ornament-bell', label: 'Звенящий колокольчик', defaultColor: '#fbbf24', fixedPalette: true},
+  {id: 'ornament-star', label: 'Рождественская звезда', defaultColor: '#ffd600', fixedPalette: true},
+  {id: 'ornament-candy', label: 'Леденец-трость', defaultColor: '#ff2d55', fixedPalette: true},
+  {id: 'ornament-gift', label: 'Праздничный подарок', defaultColor: '#e11d48'},
 
   // Glowing Flowers in Multiple Colors
   {id: 'flower-pink', label: 'Розовый светящийся цветок', defaultColor: '#ff1493', fixedPalette: true},
@@ -172,6 +183,21 @@ function drawFivePointStarPath(ctx, outerR, innerR) {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
+  ctx.closePath();
+}
+
+function roundedRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
   ctx.closePath();
 }
 
@@ -727,6 +753,688 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
       ctx.closePath();
       ctx.fill();
     }
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'leaf') {
+    // Lush botanical tree leaf that gently sways and flutters in the breeze (tintable for green/autumn/blossom trees)
+    const darkRgb = [rgb[0] * 0.42, rgb[1] * 0.5, rgb[2] * 0.36];
+    const lightRgb = mixWithWhite(rgb, 0.42);
+    const veinRgb = mixWithWhite(rgb, 0.72);
+    const darkCss = rgbCss(darkRgb[0], darkRgb[1], darkRgb[2]);
+    const lightCss = rgbCss(lightRgb[0], lightRgb[1], lightRgb[2]);
+    const veinCss = rgbCss(veinRgb[0], veinRgb[1], veinRgb[2], 0.78);
+    const stemCss = rgbCss(rgb[0] * 0.34, rgb[1] * 0.42, rgb[2] * 0.28);
+
+    const sway = Math.sin(angle) * 0.19;
+    const tipBend = Math.sin(angle - 0.55) * 2.6;
+    const flutter = 1 + Math.sin(angle * 2) * 0.045;
+
+    ctx.save();
+    // Pivot gently around the stem base
+    ctx.translate(0, 17);
+    ctx.rotate(sway);
+    ctx.scale(flutter, 1);
+    ctx.translate(0, -17);
+
+    // Stem
+    ctx.strokeStyle = stemCss;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 26);
+    ctx.quadraticCurveTo(-1.2, 21, 0, 15);
+    ctx.stroke();
+
+    // Soft glowing leaf silhouette (full body)
+    ctx.shadowColor = rgbCss(rgb[0], rgb[1], rgb[2], 0.45);
+    ctx.shadowBlur = 7;
+
+    const leafGrad = ctx.createLinearGradient(-15, -18, 16, 16);
+    leafGrad.addColorStop(0, lightCss);
+    leafGrad.addColorStop(0.5, mainCss);
+    leafGrad.addColorStop(1, darkCss);
+    ctx.fillStyle = leafGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 16);
+    ctx.bezierCurveTo(-17, 10, -19, -11, tipBend, -25);
+    ctx.bezierCurveTo(19, -11, 17, 10, 0, 16);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle sunlit left-half highlight for natural 3D leaf fold
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = rgbCss(lightRgb[0], lightRgb[1], lightRgb[2], 0.28);
+    ctx.beginPath();
+    ctx.moveTo(0, 15);
+    ctx.bezierCurveTo(-15.5, 9, -17, -10, tipBend, -24);
+    ctx.quadraticCurveTo(tipBend * 0.3, -4, 0, 15);
+    ctx.closePath();
+    ctx.fill();
+
+    // Delicate midrib & side veins
+    ctx.strokeStyle = veinCss;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 15);
+    ctx.quadraticCurveTo(tipBend * 0.32, -4, tipBend * 0.9, -21);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.05;
+    const veins = [
+      {y0: 8, dx: 9.5, dy: -6},
+      {y0: 0, dx: 11, dy: -7},
+      {y0: -8, dx: 7.5, dy: -6},
+    ];
+    for (const v of veins) {
+      const mx = tipBend * Math.max(0, (15 - v.y0) / 38) * 0.45;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(mx, v.y0);
+        ctx.quadraticCurveTo(mx + side * v.dx * 0.55, v.y0 + v.dy * 0.35, mx + side * v.dx, v.y0 + v.dy);
+        ctx.stroke();
+      }
+    }
+
+    // Gentle sunlit breeze shimmer spot
+    ctx.fillStyle = `rgba(255,255,255,${0.2 + pulse * 0.18})`;
+    ctx.beginPath();
+    ctx.ellipse(-5.5, -5 + Math.sin(angle) * 1.5, 3.2, 6.2, -0.35, 0, tau);
+    ctx.fill();
+
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'leaf-heart') {
+    // Heart-shaped botanical leaf (sweetheart/linden leaf) that sways gently in the breeze
+    const darkRgb = [rgb[0] * 0.4, rgb[1] * 0.48, rgb[2] * 0.35];
+    const lightRgb = mixWithWhite(rgb, 0.44);
+    const veinRgb = mixWithWhite(rgb, 0.74);
+    const darkCss = rgbCss(darkRgb[0], darkRgb[1], darkRgb[2]);
+    const lightCss = rgbCss(lightRgb[0], lightRgb[1], lightRgb[2]);
+    const veinCss = rgbCss(veinRgb[0], veinRgb[1], veinRgb[2], 0.78);
+    const stemCss = rgbCss(rgb[0] * 0.32, rgb[1] * 0.42, rgb[2] * 0.26);
+
+    const sway = Math.sin(angle) * 0.19;
+    const tipBend = Math.sin(angle - 0.5) * 2.2;
+    const flutter = 1 + Math.sin(angle * 2) * 0.045;
+
+    ctx.save();
+    // Pivot gently near the top cleft stem
+    ctx.translate(0, -14);
+    ctx.rotate(sway);
+    ctx.scale(flutter, 1);
+    ctx.translate(0, 14);
+
+    // Graceful curved stem emerging from the heart cleft
+    ctx.strokeStyle = stemCss;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.quadraticCurveTo(2.5, -20, 6, -26);
+    ctx.stroke();
+
+    // Lush heart-shaped leaf blade (two rounded heart lobes at top, soft leaf tip at bottom)
+    ctx.shadowColor = rgbCss(rgb[0], rgb[1], rgb[2], 0.46);
+    ctx.shadowBlur = 7;
+
+    const grad = ctx.createLinearGradient(-18, -18, 18, 22);
+    grad.addColorStop(0, lightCss);
+    grad.addColorStop(0.52, mainCss);
+    grad.addColorStop(1, darkCss);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(tipBend, 24);
+    ctx.bezierCurveTo(-18, 11, -27, -6, -15, -17);
+    ctx.bezierCurveTo(-7, -23, -1, -16, 0, -11);
+    ctx.bezierCurveTo(1, -16, 7, -23, 15, -17);
+    ctx.bezierCurveTo(27, -6, 18, 11, tipBend, 24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle sunlit left lobe highlight for 3D botanical depth
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = rgbCss(lightRgb[0], lightRgb[1], lightRgb[2], 0.26);
+    ctx.beginPath();
+    ctx.moveTo(tipBend, 23);
+    ctx.bezierCurveTo(-17, 10, -25, -6, -14, -16);
+    ctx.bezierCurveTo(-7, -21, -1, -15, 0, -10);
+    ctx.quadraticCurveTo(tipBend * 0.35, 6, tipBend, 23);
+    ctx.closePath();
+    ctx.fill();
+
+    // Center vein & curved heart-following lateral veins
+    ctx.strokeStyle = veinCss;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.quadraticCurveTo(tipBend * 0.35, 6, tipBend * 0.9, 20);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.05;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.quadraticCurveTo(side * 10, -13, side * 14, -5);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(tipBend * 0.22, 0);
+      ctx.quadraticCurveTo(side * 9, 0, side * 12, 6);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(tipBend * 0.45, 8);
+      ctx.quadraticCurveTo(side * 6, 9, side * 7.5, 13);
+      ctx.stroke();
+    }
+
+    // Soft glossy sun glint on left heart lobe
+    ctx.fillStyle = `rgba(255,255,255,${0.22 + pulse * 0.18})`;
+    ctx.beginPath();
+    ctx.ellipse(-9.5, -7, 4.2, 2.8, -0.55, 0, tau);
+    ctx.fill();
+
+    ctx.restore();
+    return;
+  }
+
+  // ============================================
+  // 1B. CHRISTMAS TREE ANIMATED DECORATIONS
+  // ============================================
+  if (stampId === 'ornament-ball' || stampId === 'ornament-ball-rainbow') {
+    // Slowly spinning 3D glossy Christmas ornament bauble with gold cap & spherical rotating pattern
+    const isRainbow = stampId === 'ornament-ball-rainbow';
+    const R = 20.5;
+    const cy = 4;
+    const spin = phase * tau; // 1 calm slow rotation every 3.0s
+    const gentleSwing = Math.sin(angle) * 0.055;
+
+    ctx.save();
+    ctx.translate(0, -24);
+    ctx.rotate(gentleSwing);
+    ctx.translate(0, 24);
+
+    // Metallic gold hanging loop
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.arc(0, cy - R - 6.5, 3.6, 0, tau);
+    ctx.stroke();
+
+    // Scalloped gold cap
+    const capGrad = ctx.createLinearGradient(-6, 0, 6, 0);
+    capGrad.addColorStop(0, '#b45309');
+    capGrad.addColorStop(0.42, '#fef08a');
+    capGrad.addColorStop(0.7, '#f59e0b');
+    capGrad.addColorStop(1, '#92400e');
+    ctx.fillStyle = capGrad;
+    roundedRectPath(ctx, -5.5, cy - R - 4.2, 11, 5.8, 2);
+    ctx.fill();
+
+    // Base 3D sphere body with outer festive glow
+    ctx.save();
+    ctx.shadowColor = isRainbow ? 'rgba(255, 214, 0, 0.5)' : rgbCss(rgb[0], rgb[1], rgb[2], 0.55);
+    ctx.shadowBlur = 9;
+
+    const sphereGrad = ctx.createRadialGradient(-7, cy - 7, 2.5, 0, cy, R);
+    if (isRainbow) {
+      sphereGrad.addColorStop(0, '#ffffff');
+      sphereGrad.addColorStop(0.28, '#ff4fd8');
+      sphereGrad.addColorStop(0.68, '#7c3aed');
+      sphereGrad.addColorStop(1, '#1e1b4b');
+    } else {
+      const hi = mixWithWhite(rgb, 0.62);
+      sphereGrad.addColorStop(0, rgbCss(hi[0], hi[1], hi[2]));
+      sphereGrad.addColorStop(0.32, mainCss);
+      sphereGrad.addColorStop(0.82, rgbCss(rgb[0] * 0.58, rgb[1] * 0.58, rgb[2] * 0.58));
+      sphereGrad.addColorStop(1, rgbCss(rgb[0] * 0.28, rgb[1] * 0.28, rgb[2] * 0.28));
+    }
+    ctx.fillStyle = sphereGrad;
+    ctx.beginPath();
+    ctx.arc(0, cy, R, 0, tau);
+    ctx.fill();
+    ctx.restore();
+
+    // Clip to sphere interior to render truly 3D-foreshortened slowly spinning decorations!
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, cy, R - 0.4, 0, tau);
+    ctx.clip();
+
+    if (isRainbow) {
+      // 6 vivid rotating rainbow meridian ribbons wrapping around the 3D sphere
+      const stripes = 6;
+      for (let i = 0; i < stripes; i++) {
+        const lon = spin + (i / stripes) * tau;
+        const depth = Math.cos(lon);
+        if (depth <= -0.15) continue;
+        const x = Math.sin(lon) * R;
+        const stripeW = Math.max(1.2, 6.2 * Math.max(0.08, depth));
+        const col = shiftHueCss((i / stripes) * 360, 0.96, 0.56, 0.85 * Math.min(1, depth + 0.3));
+        ctx.strokeStyle = col;
+        ctx.lineWidth = stripeW;
+        ctx.beginPath();
+        ctx.moveTo(x * 0.2, cy - R);
+        ctx.quadraticCurveTo(x * 1.18, cy, x * 0.2, cy + R);
+        ctx.stroke();
+      }
+    } else {
+      // Elegant curving golden festive ribbon waves spinning around the bauble
+      const stripes = 6;
+      for (let i = 0; i < stripes; i++) {
+        const lon = spin + (i / stripes) * tau;
+        const depth = Math.cos(lon);
+        if (depth <= -0.12) continue;
+        const x = Math.sin(lon) * R;
+        const vis = Math.max(0, Math.min(1, (depth + 0.12) / 1.12));
+
+        // Subtle shimmering meridian arc
+        ctx.strokeStyle = `rgba(254, 240, 138, ${0.42 * vis})`;
+        ctx.lineWidth = Math.max(0.9, 2.5 * vis);
+        ctx.beginPath();
+        ctx.moveTo(x * 0.15, cy - R);
+        ctx.quadraticCurveTo(x * 1.24, cy, x * 0.15, cy + R);
+        ctx.stroke();
+      }
+    }
+
+    // Golden scalloped zigzag equator band rotating smoothly across the front
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.88)';
+    ctx.lineWidth = 2.0;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    const steps = 28;
+    for (let s = 0; s <= steps; s++) {
+      const u = -1 + (s / steps) * 2; // -1..1 across front face
+      const sx = u * R;
+      const theta = Math.asin(Math.max(-1, Math.min(1, u))) - spin;
+      const sy = cy + Math.sin(theta * 6) * 4.2;
+      if (s === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+
+    // Slowly rotating sparkling gold & white star-dots along upper & lower latitudes
+    const dotCount = 8;
+    for (let i = 0; i < dotCount; i++) {
+      const lon = spin + (i / dotCount) * tau;
+      const depth = Math.cos(lon);
+      if (depth <= 0.05) continue;
+      const vis = Math.pow(depth, 0.7);
+      const bx = Math.sin(lon) * (R * 0.82);
+      const by = cy + (i % 2 === 0 ? -9.5 : 10.5);
+      const r = (1.5 + 1.4 * vis);
+      ctx.fillStyle = `rgba(255, 251, 235, ${0.95 * vis})`;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, r * Math.max(0.35, depth), r, 0, 0, tau);
+      ctx.fill();
+    }
+
+    // 3D spherical shading vignette over the rotating pattern so edges curve back naturally
+    const shade = ctx.createRadialGradient(-6, cy - 6, R * 0.35, 0, cy, R);
+    shade.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+    shade.addColorStop(0.68, 'rgba(0, 0, 0, 0)');
+    shade.addColorStop(1, 'rgba(0, 0, 0, 0.46)');
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.arc(0, cy, R, 0, tau);
+    ctx.fill();
+
+    // Crisp glossy glass highlight crescent on top-left
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(-7.8, cy - 8.2, 5.8, 3.3, -0.68, 0, tau);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.arc(-10.5, cy - 4.2, 1.5, 0, tau);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'ornament-lights') {
+    // Twinkling festive Christmas tree fairy lights garland
+    ctx.save();
+    // Draped evergreen-gold garland wire
+    ctx.strokeStyle = '#15803d';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-29, -8);
+    ctx.quadraticCurveTo(0, 8, 29, -8);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-29, -8);
+    ctx.quadraticCurveTo(0, 8, 29, -8);
+    ctx.stroke();
+
+    const bulbs = [
+      {x: -20, y: -2.2, tilt: 0.22, col: '#ff2d55', glow: 'rgba(255,45,85,', off: 0},
+      {x: -7, y: 1.5, tilt: 0.08, col: '#ffd600', glow: 'rgba(255,214,0,', off: Math.PI * 0.5},
+      {x: 7, y: 1.5, tilt: -0.08, col: '#00d4ff', glow: 'rgba(0,212,255,', off: Math.PI},
+      {x: 20, y: -2.2, tilt: -0.22, col: '#22e55a', glow: 'rgba(34,229,90,', off: Math.PI * 1.5},
+    ];
+
+    for (const b of bulbs) {
+      const lit = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(angle * 2 + b.off));
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.tilt);
+
+      // Soft twinkling radial light halo
+      const haloR = 11 + lit * 7;
+      const hg = ctx.createRadialGradient(0, 8, 1, 0, 8, haloR);
+      hg.addColorStop(0, `${b.glow}${0.72 * lit})`);
+      hg.addColorStop(0.5, `${b.glow}${0.28 * lit})`);
+      hg.addColorStop(1, `${b.glow}0)`);
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(0, 8, haloR, 0, tau);
+      ctx.fill();
+
+      // Tiny gold socket
+      ctx.fillStyle = '#ca8a04';
+      ctx.fillRect(-2.4, -1, 4.8, 3.6);
+
+      // Teardrop glowing glass bulb
+      ctx.shadowColor = b.col;
+      ctx.shadowBlur = 4 + lit * 8;
+      ctx.fillStyle = b.col;
+      ctx.beginPath();
+      ctx.moveTo(0, 2);
+      ctx.bezierCurveTo(-5.5, 4, -5.2, 13.5, 0, 15.2);
+      ctx.bezierCurveTo(5.2, 13.5, 5.5, 4, 0, 2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright incandescent filament core when lit
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + lit * 0.65})`;
+      ctx.beginPath();
+      ctx.ellipse(-1, 8.2, 1.8, 3.4, 0, 0, tau);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'ornament-bell') {
+    // Shiny golden Christmas bell gently swinging with a red ribbon bow & chime sparkles
+    const swing = Math.sin(angle) * 0.24;
+    const clapperX = Math.sin(angle - 0.55) * 6.5;
+
+    ctx.save();
+    ctx.translate(0, -21);
+    ctx.rotate(swing);
+    ctx.translate(0, 21);
+
+    // Hanging loop
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -23, 3.2, 0, tau);
+    ctx.stroke();
+
+    // Swinging golden clapper underneath bell
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath();
+    ctx.arc(clapperX, 19.5, 4.4, 0, tau);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(clapperX - 1.2, 18.2, 1.6, 0, tau);
+    ctx.fill();
+
+    // Sculpted metallic gold bell body
+    ctx.shadowColor = 'rgba(250, 204, 21, 0.55)';
+    ctx.shadowBlur = 8;
+    const bellGrad = ctx.createLinearGradient(-18, 0, 18, 0);
+    bellGrad.addColorStop(0, '#b45309');
+    bellGrad.addColorStop(0.32, '#fef08a');
+    bellGrad.addColorStop(0.58, '#facc15');
+    bellGrad.addColorStop(0.85, '#d97706');
+    bellGrad.addColorStop(1, '#92400e');
+    ctx.fillStyle = bellGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, -17);
+    ctx.bezierCurveTo(-11, -16, -13, -3, -15, 6);
+    ctx.quadraticCurveTo(-17, 13, -21, 16);
+    ctx.quadraticCurveTo(0, 20, 21, 16);
+    ctx.quadraticCurveTo(17, 13, 15, 6);
+    ctx.bezierCurveTo(13, -3, 11, -16, 0, -17);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bell rim shine band
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255, 251, 235, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-17, 13);
+    ctx.quadraticCurveTo(0, 16.5, 17, 13);
+    ctx.stroke();
+
+    // Cute festive red ribbon bow on top
+    ctx.fillStyle = '#ef4444';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.bezierCurveTo(side * 6, -24, side * 14, -20, side * 11, -13);
+      ctx.bezierCurveTo(side * 8, -10, side * 3, -13, 0, -15);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fca5a5';
+    ctx.beginPath();
+    ctx.arc(0, -16, 2.8, 0, tau);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Twinkling chime sparkles on left/right at peak swing
+    const rightSpark = Math.max(0, Math.sin(angle));
+    const leftSpark = Math.max(0, -Math.sin(angle));
+    if (rightSpark > 0.25) {
+      ctx.save();
+      ctx.globalAlpha = rightSpark;
+      drawGlowDot(ctx, 23, 6, 3.2 * rightSpark, '#fde047', '#ffffff');
+      ctx.restore();
+    }
+    if (leftSpark > 0.25) {
+      ctx.save();
+      ctx.globalAlpha = leftSpark;
+      drawGlowDot(ctx, -23, 6, 3.2 * leftSpark, '#fde047', '#ffffff');
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (stampId === 'ornament-star') {
+    // Radiant golden 3D faceted Christmas tree-topper star
+    const scale = 0.92 + pulse * 0.12;
+    ctx.save();
+
+    // Soft rotating golden halo rays behind the star
+    ctx.save();
+    ctx.rotate(angle * 0.5);
+    const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 30);
+    halo.addColorStop(0, 'rgba(254, 240, 138, 0.52)');
+    halo.addColorStop(0.5, 'rgba(250, 204, 21, 0.2)');
+    halo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, 30, 0, tau);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(254, 249, 195, ${0.35 + pulse * 0.35})`;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * tau;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+      ctx.lineTo(Math.cos(a) * (24 + (i % 2) * 5), Math.sin(a) * (24 + (i % 2) * 5));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3D beveled 5-point golden star (10 alternating light & warm-amber triangles!)
+    ctx.scale(scale, scale);
+    const outerR = 23.5;
+    const innerR = 9.5;
+    ctx.shadowColor = 'rgba(250, 204, 21, 0.72)';
+    ctx.shadowBlur = 10;
+
+    for (let i = 0; i < 10; i++) {
+      const a0 = -Math.PI / 2 + (i * Math.PI) / 5;
+      const a1 = -Math.PI / 2 + ((i + 1) * Math.PI) / 5;
+      const r0 = i % 2 === 0 ? outerR : innerR;
+      const r1 = i % 2 === 0 ? innerR : outerR;
+      ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
+      ctx.lineTo(Math.cos(a1) * r1, Math.sin(a1) * r1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    drawGlowDot(ctx, 0, 0, 4.2 + pulse * 1.4, '#fde047', '#ffffff');
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'ornament-candy') {
+    // Cheerful peppermint candy cane with green holly bow gently rocking
+    const sway = Math.sin(angle) * 0.16;
+    ctx.save();
+    ctx.translate(0, -18);
+    ctx.rotate(sway);
+    ctx.translate(0, 18);
+
+    const traceCane = () => {
+      ctx.beginPath();
+      ctx.moveTo(2, 24);
+      ctx.lineTo(2, -10);
+      ctx.arc(-7, -10, 9, 0, Math.PI, true);
+    };
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Crisp white candy base with soft festive glow
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.45)';
+    ctx.shadowBlur = 7;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 10.5;
+    traceCane();
+    ctx.stroke();
+    ctx.restore();
+
+    // Animated marching glossy red peppermint stripes
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 8.4;
+    ctx.setLineDash([5.5, 6.5]);
+    ctx.lineDashOffset = -phase * 24;
+    traceCane();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Glossy candy glaze highlight
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, 22);
+    ctx.lineTo(0, -10);
+    ctx.arc(-7, -10, 7, 0, Math.PI * 0.9, true);
+    ctx.stroke();
+
+    // Green festive bow with red holly berry
+    ctx.fillStyle = '#16a34a';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(2 + side * 7.5, -1, 6.2, 3.8, side * 0.25, 0, tau);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(2, -1, 3.0, 0, tau);
+    ctx.fill();
+
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'ornament-gift') {
+    // Joyful holiday gift box with golden ribbon & gentle wiggle-bounce (tintable to any color!)
+    const bounce = Math.abs(Math.sin(angle)) * 3.8;
+    const tilt = Math.sin(angle) * 0.08;
+    const lidLift = Math.abs(Math.sin(angle)) * 2.2;
+    const darkCss = rgbCss(rgb[0] * 0.65, rgb[1] * 0.65, rgb[2] * 0.65);
+
+    ctx.save();
+    ctx.translate(0, 4 - bounce);
+    ctx.rotate(tilt);
+
+    // Box base
+    ctx.shadowColor = rgbCss(rgb[0], rgb[1], rgb[2], 0.5);
+    ctx.shadowBlur = 8;
+    const boxGrad = ctx.createLinearGradient(-17, -6, 17, 19);
+    boxGrad.addColorStop(0, mainCss);
+    boxGrad.addColorStop(1, darkCss);
+    ctx.fillStyle = boxGrad;
+    roundedRectPath(ctx, -16, -6, 32, 24, 3.5);
+    ctx.fill();
+
+    // Vertical golden ribbon on box
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-3.6, -6, 7.2, 24);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(-1.4, -6, 2.8, 24);
+
+    // Lid slightly lifting joyfully
+    ctx.save();
+    ctx.translate(0, -lidLift);
+    ctx.fillStyle = mainCss;
+    roundedRectPath(ctx, -18.5, -14, 37, 9, 3);
+    ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-3.6, -14, 7.2, 9);
+
+    // Fluffy golden bow on top
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3.2;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * 7.5, -18.5, 6.8, 4.2, side * -0.35, 0, tau);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(0, -16, 3.2, 0, tau);
+    ctx.fill();
+    ctx.restore();
+
+    // Celebratory sparkles above the bow
+    const sp = 0.5 + 0.5 * Math.sin(angle * 2);
+    drawGlowDot(ctx, -14, -22 - sp * 3, 2.4 * sp + 0.6, '#fde047', '#ffffff');
+    drawGlowDot(ctx, 14, -20 - (1 - sp) * 3, 2.4 * (1 - sp) + 0.6, '#fef08a', '#ffffff');
+
     ctx.restore();
     return;
   }
@@ -1553,8 +2261,17 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
 }
 
 // LRU Sprite-Atlas Cache: Map<string, HTMLCanvasElement>
-const MAX_CACHE_ENTRIES = 28;
+const MAX_CACHE_ENTRIES = 36;
 const spriteSheetCache = new Map();
+
+/**
+ * Deterministic 32-bit hash for per-stamp random direction & phase variation.
+ */
+function hashStampPoint(seed, qx, qy) {
+  let h = (seed | 0) ^ Math.imul(qx | 0, 374761393) ^ Math.imul(qy | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
 
 /**
  * Returns a cached 2D 180-frame sprite atlas canvas (15x12 grid @ 84px) for (stampId, userColor).
@@ -1606,10 +2323,21 @@ export function getStampSpriteSheet(stampId, userColor) {
  */
 export function drawAnimatedStampTrail(
   ctx,
-  {stampId, color, size, points, frameIndex = 0, previewCycle = false},
+  {
+    stampId,
+    color,
+    size,
+    points,
+    frameIndex = 0,
+    previewCycle = false,
+    seed = 1,
+    originX = 0,
+    originY = 0,
+  },
 ) {
   if (!points || points.length < 2) return;
   const sheet = getStampSpriteSheet(stampId, color);
+  const meta = getAnimatedStampMeta(stampId);
   const drawSize = Math.max(16, Math.min(240, Number(size) || 56));
   const half = drawSize / 2;
   const isStaticPaused = frameIndex < 0;
@@ -1644,6 +2372,42 @@ export function drawAnimatedStampTrail(
   const baseFrame = isStaticPaused
     ? 0
     : ((Math.floor(frameIndex) % STAMP_FRAME_COUNT) + STAMP_FRAME_COUNT) % STAMP_FRAME_COUNT;
+
+  if (meta.randomRotation) {
+    const numSeed = Number.isFinite(Number(seed)) ? Math.floor(Number(seed)) : 1;
+    const ox = Number.isFinite(Number(originX)) ? Number(originX) : 0;
+    const oy = Number.isFinite(Number(originY)) ? Number(originY) : 0;
+    for (let i = 0, idx = 0; i < points.length; i += 2, idx++) {
+      const x = points[i];
+      const y = points[i + 1];
+      const h = hashStampPoint(numSeed, Math.round((x + ox) * 2), Math.round((y + oy) * 2));
+      const rot = ((h & 0xffff) / 65536) * Math.PI * 2;
+      const scaleJitter = 0.9 + (((h >>> 16) & 0xff) / 255) * 0.2;
+      const phaseOffset = (h >>> 24) % STAMP_FRAME_COUNT;
+      const fi = isStaticPaused ? 0 : (baseFrame + phaseOffset) % STAMP_FRAME_COUNT;
+      const sx = (fi % STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
+      const sy = Math.floor(fi / STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
+      const dSize = drawSize * scaleJitter;
+      const dHalf = dSize / 2;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.drawImage(
+        sheet,
+        sx,
+        sy,
+        STAMP_FRAME_SIZE,
+        STAMP_FRAME_SIZE,
+        -dHalf,
+        -dHalf,
+        dSize,
+        dSize,
+      );
+      ctx.restore();
+    }
+    return;
+  }
 
   for (let i = 0, idx = 0; i < points.length; i += 2, idx++) {
     const x = points[i];

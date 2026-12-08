@@ -7,6 +7,8 @@ import {
 } from './animations.js';
 import {
   getTileCanvas,
+  getScaledTileCanvas,
+  getBrushTilePattern,
   getTileMeta,
   getTileFlatRgb,
   getTileFlatCss,
@@ -112,6 +114,9 @@ export class DrawingBoard {
     // Tool configuration
     this.tool = 'pen';
     this.color = '#ffffff';
+    this.paintMode = 'color'; // 'color' | 'texture'
+    this.brushTexture = 'wood';
+    this.brushTextureStyle = 'cartoon'; // 'realistic' | 'cartoon' | 'minecraft'
     this.brushSize = 6;
     this.eraserSize = 26;
     this.textSize = 36;
@@ -193,42 +198,89 @@ export class DrawingBoard {
     const updatedSet = new Set(updatedTileIds || []);
     let touchedStatic = false;
     let touchedAnim = false;
+    let touchedFg = false;
+
+    const markLayer = (node) => {
+      const layer = node.getLayer();
+      if (layer === this.animDrawingLayer) touchedAnim = true;
+      else if (layer === this.fgLayer) touchedFg = true;
+      else touchedStatic = true;
+    };
+
     for (const [id, node] of this.nodesById.entries()) {
       const tileId = node.getAttr('fillTileId');
       const tileStyle = node.getAttr('fillTileStyle');
-      if (!tileId || tileStyle !== 'realistic') continue;
-      if (updatedSet.size > 0 && !updatedSet.has(tileId)) continue;
+      const strokeTileId = node.getAttr('strokeTileId');
+      const strokeTileStyle = node.getAttr('strokeTileStyle');
 
-      if (node.getClassName() === 'Image') {
-        const flatMask = node.getAttr('flatMaskImg');
-        const obj = this.sync.state.objects[id];
-        if (flatMask && obj) {
-          const t = obj.transform || {x: 0, y: 0};
-          const composite = buildTiledMaskCanvas({
-            maskImg: flatMask,
-            width: Number(obj.data?.width) || this.boardWidth,
-            height: Number(obj.data?.height) || this.boardHeight,
-            tileId,
-            tileStyle: 'realistic',
-            offsetX: t.x || 0,
-            offsetY: t.y || 0,
-            tileScale: Number(obj.style?.fillTileScale) || 1,
-          });
-          node.setAttr('tiledCompositeCanvas', composite);
-          node.image(composite);
-          touchedStatic = true;
+      if (
+        tileId &&
+        tileStyle === 'realistic' &&
+        (updatedSet.size === 0 || updatedSet.has(tileId))
+      ) {
+        if (node.getClassName() === 'Image') {
+          const flatMask = node.getAttr('flatMaskImg');
+          const obj = this.sync.state.objects[id];
+          if (flatMask && obj) {
+            const t = obj.transform || {x: 0, y: 0};
+            const composite = buildTiledMaskCanvas({
+              maskImg: flatMask,
+              width: Number(obj.data?.width) || this.boardWidth,
+              height: Number(obj.data?.height) || this.boardHeight,
+              tileId,
+              tileStyle: 'realistic',
+              offsetX: t.x || 0,
+              offsetY: t.y || 0,
+              tileScale: Number(obj.style?.fillTileScale) || 1,
+            });
+            node.setAttr('tiledCompositeCanvas', composite);
+            node.image(composite);
+            touchedStatic = true;
+          }
+        } else if (node.getAttr('objType') === 'text') {
+          const drawMeta = node.getAttr('drawAnimMeta');
+          const primary = drawMeta?.primaryShape || node;
+          const nextCanvas = getScaledTileCanvas(tileId, 'realistic', 96);
+          if (primary && typeof primary.fillPatternImage === 'function') {
+            primary.fillPatternImage(nextCanvas);
+            if (drawMeta) {
+              drawMeta.baseFillPattern = nextCanvas;
+            }
+          }
+          markLayer(node);
+        } else {
+          markLayer(node);
         }
-      } else if (node.getLayer() === this.animDrawingLayer) {
-        touchedAnim = true;
-      } else {
-        touchedStatic = true;
+      }
+
+      if (
+        strokeTileId &&
+        strokeTileStyle === 'realistic' &&
+        (updatedSet.size === 0 || updatedSet.has(strokeTileId))
+      ) {
+        const drawMeta = node.getAttr('drawAnimMeta');
+        const primary =
+          drawMeta?.primaryShape ||
+          (node.getClassName() === 'Group' ? node.getChildren()[0] : node);
+        const nextPattern = getBrushTilePattern(strokeTileId, 'realistic', 96);
+        if (primary && nextPattern) {
+          primary.stroke(nextPattern);
+          if (drawMeta) {
+            drawMeta.baseStrokePaint = nextPattern;
+          }
+        }
+        markLayer(node);
       }
     }
+
     if (touchedStatic) {
       this.drawingLayer.batchDraw();
     }
     if (touchedAnim) {
       this.animDrawingLayer.batchDraw();
+    }
+    if (touchedFg) {
+      this.fgLayer.batchDraw();
     }
   }
 
@@ -577,6 +629,34 @@ export class DrawingBoard {
 
   setColor(hex) {
     this.color = hex;
+  }
+
+  setPaintMode(mode) {
+    this.paintMode = mode === 'texture' ? 'texture' : 'color';
+  }
+
+  setBrushTexture(tileId) {
+    if (getTileMeta(tileId)) {
+      this.brushTexture = tileId;
+    }
+  }
+
+  setBrushTextureStyle(tileStyle) {
+    this.brushTextureStyle = normalizeTileStyle(tileStyle);
+  }
+
+  getActiveStrokeStyleProps() {
+    if (this.paintMode === 'texture') {
+      const tileMeta = getTileMeta(this.brushTexture);
+      if (tileMeta) {
+        return {
+          stroke: tileMeta.fallbackColor,
+          strokeTile: tileMeta.id,
+          strokeTileStyle: this.brushTextureStyle,
+        };
+      }
+    }
+    return {stroke: this.color};
   }
 
   setBrushSize(px) {
@@ -1114,15 +1194,25 @@ export class DrawingBoard {
 
   createStyledShapeNode(Konva, shapeFactory, style) {
     const lineStyle = style.lineStyle || 'normal';
-    const strokeColor = style.stroke || '#1e293b';
+    const strokeTileMeta = style.strokeTile ? getTileMeta(style.strokeTile) : null;
+    const strokeTileStyle = strokeTileMeta
+      ? normalizeTileStyle(style.strokeTileStyle)
+      : 'cartoon';
+    const strokeColor =
+      style.stroke || strokeTileMeta?.fallbackColor || '#1e293b';
+    const strokePaint = strokeTileMeta
+      ? getBrushTilePattern(strokeTileMeta.id, strokeTileStyle, 96) || strokeColor
+      : strokeColor;
+    const glowColor = strokeTileMeta ? strokeTileMeta.fallbackColor : strokeColor;
     const strokeWidth = style.strokeWidth || 6;
 
+    let resultNode;
     if (lineStyle === 'glow') {
       const group = new Konva.Group();
       const outer = shapeFactory({
-        stroke: strokeColor,
+        stroke: strokePaint,
         strokeWidth,
-        shadowColor: strokeColor,
+        shadowColor: glowColor,
         shadowBlur: Math.max(10, strokeWidth * 2.4),
         shadowOpacity: 0.9,
         shadowEnabled: true,
@@ -1135,13 +1225,11 @@ export class DrawingBoard {
         listening: false,
       });
       group.add(outer, inner);
-      return group;
-    }
-
-    if (lineStyle === 'plastic') {
+      resultNode = group;
+    } else if (lineStyle === 'plastic') {
       const group = new Konva.Group();
       const base = shapeFactory({
-        stroke: strokeColor,
+        stroke: strokePaint,
         strokeWidth,
         shadowColor: 'rgba(15, 23, 42, 0.32)',
         shadowBlur: Math.max(4, strokeWidth * 0.55),
@@ -1159,13 +1247,19 @@ export class DrawingBoard {
         listening: false,
       });
       group.add(base, gloss);
-      return group;
+      resultNode = group;
+    } else {
+      resultNode = shapeFactory({
+        stroke: strokePaint,
+        strokeWidth,
+      });
     }
 
-    return shapeFactory({
-      stroke: strokeColor,
-      strokeWidth,
-    });
+    if (strokeTileMeta) {
+      resultNode.setAttr('strokeTileId', strokeTileMeta.id);
+      resultNode.setAttr('strokeTileStyle', strokeTileStyle);
+    }
+    return resultNode;
   }
 
   createKonvaNode(obj) {
@@ -1190,6 +1284,10 @@ export class DrawingBoard {
       node = this.createStyledShapeNode(Konva, shapeFactory, style);
       if (isAnimatedDrawingObj(obj)) {
         ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
+      }
+      if (style.strokeTile && getTileMeta(style.strokeTile)) {
+        node.setAttr('strokeTileId', style.strokeTile);
+        node.setAttr('strokeTileStyle', normalizeTileStyle(style.strokeTileStyle));
       }
     } else if (obj.type === 'animStampTrail') {
       const points = Array.isArray(data.points) ? data.points : [];
@@ -1218,6 +1316,18 @@ export class DrawingBoard {
         }
       }
 
+      // Deterministic phase offset & fallback seed per stroke id so separate trails shimmer naturally
+      let hash = 0;
+      const idStr = String(obj.id || '');
+      for (let i = 0; i < idStr.length; i++) {
+        hash = ((hash << 5) - hash + idStr.charCodeAt(i)) | 0;
+      }
+      const stampSeed = Number.isFinite(Number(data.seed))
+        ? Math.floor(Number(data.seed))
+        : Math.abs(hash) + 1;
+      const originX = Number.isFinite(Number(data.originX)) ? Number(data.originX) : 0;
+      const originY = Number.isFinite(Number(data.originY)) ? Number(data.originY) : 0;
+
       const shape = new Konva.Shape({
         sceneFunc(context, s) {
           const rawIdx = s.getAttr('stampFrameIdx');
@@ -1228,6 +1338,9 @@ export class DrawingBoard {
             size: stampSize,
             points,
             frameIndex: frameIdx,
+            seed: stampSeed,
+            originX,
+            originY,
           });
         },
         hitFunc(context, s) {
@@ -1250,12 +1363,6 @@ export class DrawingBoard {
         height: Math.max(stampSize, maxY - minY + stampSize),
       });
 
-      // Deterministic phase offset per stroke id so separate trails shimmer naturally
-      let hash = 0;
-      const idStr = String(obj.id || '');
-      for (let i = 0; i < idStr.length; i++) {
-        hash = ((hash << 5) - hash + idStr.charCodeAt(i)) | 0;
-      }
       shape.setAttr('stampFrameIdx', this.animationsPlaying ? 0 : -1);
       shape.setAttr('drawAnimMeta', {
         id: obj.id,
@@ -1293,6 +1400,10 @@ export class DrawingBoard {
       if (isAnimatedDrawingObj(obj)) {
         ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
       }
+      if (style.strokeTile && getTileMeta(style.strokeTile)) {
+        node.setAttr('strokeTileId', style.strokeTile);
+        node.setAttr('strokeTileStyle', normalizeTileStyle(style.strokeTileStyle));
+      }
     } else if (obj.type === 'rect') {
       const width = Number(data.width) || 100;
       const height = Number(data.height) || 80;
@@ -1324,6 +1435,10 @@ export class DrawingBoard {
       node = this.createStyledShapeNode(Konva, shapeFactory, style);
       if (isAnimatedDrawingObj(obj)) {
         ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
+      }
+      if (style.strokeTile && getTileMeta(style.strokeTile)) {
+        node.setAttr('strokeTileId', style.strokeTile);
+        node.setAttr('strokeTileStyle', normalizeTileStyle(style.strokeTileStyle));
       }
       if (tileMeta) {
         node.setAttr('fillTileId', tileMeta.id);
@@ -1361,22 +1476,47 @@ export class DrawingBoard {
       if (isAnimatedDrawingObj(obj)) {
         ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
       }
+      if (style.strokeTile && getTileMeta(style.strokeTile)) {
+        node.setAttr('strokeTileId', style.strokeTile);
+        node.setAttr('strokeTileStyle', normalizeTileStyle(style.strokeTileStyle));
+      }
       if (tileMeta) {
         node.setAttr('fillTileId', tileMeta.id);
         node.setAttr('fillTileStyle', tileStyle);
         node.setAttr('fillTileScale', tileScale);
       }
     } else if (obj.type === 'text') {
+      const textTileMeta = style.fillTile ? getTileMeta(style.fillTile) : null;
+      const textTileStyle = textTileMeta
+        ? normalizeTileStyle(style.fillTileStyle)
+        : 'cartoon';
+      const textFillAttrs = textTileMeta
+        ? {
+            fill: undefined,
+            fillPatternImage: getScaledTileCanvas(
+              textTileMeta.id,
+              textTileStyle,
+              96,
+            ),
+            fillPatternRepeat: 'repeat',
+          }
+        : {
+            fill: style.fill || '#0f172a',
+          };
       node = new Konva.Text({
         text: String(data.text || ''),
         fontSize: Number(style.fontSize) || 36,
         fontFamily: "'Plus Jakarta Sans', 'Rubik', sans-serif",
         fontStyle: 'bold',
-        fill: style.fill || '#0f172a',
+        ...textFillAttrs,
         padding: 4,
       });
       if (isAnimatedDrawingObj(obj)) {
         ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, null));
+      }
+      if (textTileMeta) {
+        node.setAttr('fillTileId', textTileMeta.id);
+        node.setAttr('fillTileStyle', textTileStyle);
       }
     } else if (obj.type === 'sticker') {
       const width = Number(data.width) || 180;
@@ -1881,6 +2021,7 @@ export class DrawingBoard {
     this.draftStart = pt;
 
     if (tool === 'pen') {
+      const strokeStyleProps = this.getActiveStrokeStyleProps();
       this.draftPoints = [pt.x, pt.y, pt.x + 0.1, pt.y + 0.1];
       this.draftNode = this.createStyledShapeNode(
         Konva,
@@ -1894,7 +2035,7 @@ export class DrawingBoard {
             ...extra,
           }),
         {
-          stroke: this.color,
+          ...strokeStyleProps,
           strokeWidth: this.brushSize,
           lineStyle: this.lineStyle,
         },
@@ -1906,10 +2047,12 @@ export class DrawingBoard {
       const ry = Math.round(pt.y * 10) / 10;
       this.draftPoints = [rx, ry];
       this.draftStampCarry = 0;
+      this.draftStampSeed = Math.floor(Math.random() * 2147483646) + 1;
       this.draftLastPointer = {x: pt.x, y: pt.y};
       const stampId = this.stampId;
       const stampColor = this.color;
       const stampSize = this.stampSize;
+      const draftSeed = this.draftStampSeed;
       const self = this;
       this.draftNode = new Konva.Shape({
         listening: false,
@@ -1925,6 +2068,7 @@ export class DrawingBoard {
             points: self.draftPoints,
             frameIndex,
             previewCycle: true,
+            seed: draftSeed,
           });
         },
       });
@@ -1946,6 +2090,7 @@ export class DrawingBoard {
       this.drawingLayer.add(this.draftNode);
       this.drawingLayer.batchDraw();
     } else if (tool === 'line') {
+      const strokeStyleProps = this.getActiveStrokeStyleProps();
       this.draftPoints = [pt.x, pt.y, pt.x, pt.y];
       this.draftNode = this.createStyledShapeNode(
         Konva,
@@ -1958,7 +2103,7 @@ export class DrawingBoard {
             ...extra,
           }),
         {
-          stroke: this.color,
+          ...strokeStyleProps,
           strokeWidth: this.brushSize,
           lineStyle: this.lineStyle,
         },
@@ -1966,6 +2111,7 @@ export class DrawingBoard {
       this.draftGroup.add(this.draftNode);
       this.overlayLayer.batchDraw();
     } else if (tool === 'rect') {
+      const strokeStyleProps = this.getActiveStrokeStyleProps();
       const fillAttrs = this.resolveShapeFillAttrs();
       this.draftNode = this.createStyledShapeNode(
         Konva,
@@ -1979,7 +2125,7 @@ export class DrawingBoard {
             ...extra,
           }),
         {
-          stroke: this.color,
+          ...strokeStyleProps,
           strokeWidth: this.brushSize,
           lineStyle: this.lineStyle,
         },
@@ -1988,6 +2134,7 @@ export class DrawingBoard {
       this.draftGroup.add(this.draftNode);
       this.overlayLayer.batchDraw();
     } else if (tool === 'ellipse') {
+      const strokeStyleProps = this.getActiveStrokeStyleProps();
       const fillAttrs = this.resolveShapeFillAttrs();
       this.draftNode = this.createStyledShapeNode(
         Konva,
@@ -2000,7 +2147,7 @@ export class DrawingBoard {
             ...extra,
           }),
         {
-          stroke: this.color,
+          ...strokeStyleProps,
           strokeWidth: this.brushSize,
           lineStyle: this.lineStyle,
         },
@@ -2012,8 +2159,19 @@ export class DrawingBoard {
   }
 
   resolveShapeFill() {
-    if (this.shapeFillMode === 'solid') return this.color;
-    if (this.shapeFillMode === 'tint') return hexToRgba(this.color, 0.22);
+    if (this.shapeFillMode === 'solid') {
+      if (this.paintMode === 'texture') {
+        return getTileMeta(this.brushTexture)?.fallbackColor || this.color;
+      }
+      return this.color;
+    }
+    if (this.shapeFillMode === 'tint') {
+      const baseColor =
+        this.paintMode === 'texture'
+          ? getTileMeta(this.brushTexture)?.fallbackColor || this.color
+          : this.color;
+      return hexToRgba(baseColor, this.paintMode === 'texture' ? 0.28 : 0.22);
+    }
     if (this.shapeFillMode === 'tile') {
       return getTileMeta(this.fillTile)?.fallbackColor || this.color;
     }
@@ -2032,7 +2190,39 @@ export class DrawingBoard {
         };
       }
     }
+    if (this.shapeFillMode === 'solid' && this.paintMode === 'texture') {
+      const tileMeta = getTileMeta(this.brushTexture);
+      if (tileMeta) {
+        return {
+          fill: undefined,
+          fillPatternImage: getTileCanvas(tileMeta.id, this.brushTextureStyle),
+          fillPatternRepeat: 'repeat',
+          fillPatternScale: {x: 0.75, y: 0.75},
+        };
+      }
+    }
     return {fill: this.resolveShapeFill()};
+  }
+
+  resolveShapeTileStyleProps() {
+    if (this.shapeFillMode === 'tile') {
+      return {
+        fillTile: this.fillTile,
+        fillTileStyle: this.fillTileStyle,
+        fillTileScale: this.fillTileScale,
+      };
+    }
+    if (this.shapeFillMode === 'solid' && this.paintMode === 'texture') {
+      const tileMeta = getTileMeta(this.brushTexture);
+      if (tileMeta) {
+        return {
+          fillTile: tileMeta.id,
+          fillTileStyle: this.brushTextureStyle,
+          fillTileScale: 0.75,
+        };
+      }
+    }
+    return {};
   }
 
   updateDraft(pt) {
@@ -2143,6 +2333,7 @@ export class DrawingBoard {
 
     const zIndex = this.nextZIndex('drawing');
     const drawAnimStyle = this.getActiveDrawAnimStyle();
+    const strokeStyleProps = this.getActiveStrokeStyleProps();
     let newObj = null;
 
     if (type === 'pen' && pts.length >= 4) {
@@ -2156,7 +2347,7 @@ export class DrawingBoard {
         zIndex,
         transform: {x: minX, y: minY, scaleX: 1, scaleY: 1, rotation: 0},
         style: {
-          stroke: this.color,
+          ...strokeStyleProps,
           strokeWidth: this.brushSize,
           lineStyle: this.lineStyle,
           ...drawAnimStyle,
@@ -2180,6 +2371,9 @@ export class DrawingBoard {
           stampId: this.stampId,
           size: this.stampSize,
           points: relPoints,
+          seed: this.draftStampSeed || Math.floor(Math.random() * 2147483646) + 1,
+          originX: minX,
+          originY: minY,
         },
       };
     } else if (type === 'eraser' && pts.length >= 4) {
@@ -2206,7 +2400,7 @@ export class DrawingBoard {
         zIndex,
         transform: {x: minX, y: minY, scaleX: 1, scaleY: 1, rotation: 0},
         style: {
-          stroke: this.color,
+          ...strokeStyleProps,
           strokeWidth: this.brushSize,
           lineStyle: this.lineStyle,
           ...drawAnimStyle,
@@ -2216,14 +2410,7 @@ export class DrawingBoard {
     } else if (type === 'rect' && start) {
       const box = this.getDraftGeometry(node);
       if (box.width < 6 && box.height < 6) return;
-      const tileStyle =
-        this.shapeFillMode === 'tile'
-          ? {
-              fillTile: this.fillTile,
-              fillTileStyle: this.fillTileStyle,
-              fillTileScale: this.fillTileScale,
-            }
-          : {};
+      const tileStyle = this.resolveShapeTileStyleProps();
       newObj = {
         id: createId('rct'),
         type: 'rect',
@@ -2232,7 +2419,7 @@ export class DrawingBoard {
         zIndex,
         transform: {x: box.x, y: box.y, scaleX: 1, scaleY: 1, rotation: 0},
         style: {
-          stroke: this.color,
+          ...strokeStyleProps,
           strokeWidth: this.brushSize,
           fill: this.resolveShapeFill() || 'transparent',
           ...tileStyle,
@@ -2244,14 +2431,7 @@ export class DrawingBoard {
     } else if (type === 'ellipse' && start) {
       const box = this.getDraftGeometry(node);
       if (box.radiusX < 4 && box.radiusY < 4) return;
-      const tileStyle =
-        this.shapeFillMode === 'tile'
-          ? {
-              fillTile: this.fillTile,
-              fillTileStyle: this.fillTileStyle,
-              fillTileScale: this.fillTileScale,
-            }
-          : {};
+      const tileStyle = this.resolveShapeTileStyleProps();
       newObj = {
         id: createId('elp'),
         type: 'ellipse',
@@ -2260,7 +2440,7 @@ export class DrawingBoard {
         zIndex,
         transform: {x: box.x, y: box.y, scaleX: 1, scaleY: 1, rotation: 0},
         style: {
-          stroke: this.color,
+          ...strokeStyleProps,
           strokeWidth: this.brushSize,
           fill: this.resolveShapeFill() || 'transparent',
           ...tileStyle,
@@ -2714,7 +2894,11 @@ export class DrawingBoard {
       mode: 'create',
       boardPt,
     };
-    this.showTextOverlay(screenPt, '', this.textSize, this.color);
+    const previewColor =
+      this.paintMode === 'texture'
+        ? getTileMeta(this.brushTexture)?.fallbackColor || this.color
+        : this.color;
+    this.showTextOverlay(screenPt, '', this.textSize, previewColor);
   }
 
   openTextEditorForExisting(objId) {
@@ -2762,6 +2946,15 @@ export class DrawingBoard {
     if (!commit || !this.sync.canEdit()) return;
 
     if (edit.mode === 'create' && text) {
+      const textTileMeta =
+        this.paintMode === 'texture' ? getTileMeta(this.brushTexture) : null;
+      const textTileProps = textTileMeta
+        ? {
+            fill: textTileMeta.fallbackColor,
+            fillTile: textTileMeta.id,
+            fillTileStyle: this.brushTextureStyle,
+          }
+        : {fill: this.color};
       const obj = {
         id: createId('txt'),
         type: 'text',
@@ -2776,7 +2969,7 @@ export class DrawingBoard {
           rotation: 0,
         },
         style: {
-          fill: this.color,
+          ...textTileProps,
           fontSize: this.textSize,
           ...this.getActiveDrawAnimStyle(),
         },
