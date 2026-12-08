@@ -342,9 +342,13 @@ export function resetDrawingAnimEntry(entry, obj) {
       haloShape.opacity(0);
     }
   } else {
-    primaryShape.stroke(entry.baseStrokePaint || entry.baseColor);
-    if (primaryShape.shadowEnabled?.()) {
-      primaryShape.shadowColor(entry.baseColor);
+    if (primaryShape.getAttr?.('isDirectionalTexturedPath')) {
+      primaryShape.setAttr('overrideStrokeColor', null);
+    } else {
+      primaryShape.stroke(entry.baseStrokePaint || entry.baseColor);
+      if (primaryShape.shadowEnabled?.()) {
+        primaryShape.shadowColor(entry.baseColor);
+      }
     }
     if (entry.hasSolidFill) {
       primaryShape.fill(entry.baseFill);
@@ -374,9 +378,12 @@ export function applyDrawingAnimFrame(entry, obj, elapsedSec, isPlaying, isDragg
   }
 
   if (entry.anim === 'stampTrail') {
-    // 360 is a multiple of STAMP_FRAME_COUNT (180), so normal 180-frame stamps loop at silky-smooth 60fps (~3.0s cycle)
-    // while intermittent thunder/lightning stays calm most of the time (~6.0s cycle) and strikes suddenly!
-    const frameIdx = Math.floor(elapsedSec * 60 * (entry.speedMul || 1) + (entry.phaseDeg || 0)) % 360;
+    // 360 is a multiple of STAMP_FRAME_COUNT (180), so normal 180-frame stamps loop at silky-smooth 60fps
+    // scaled by per-stamp speedMul (e.g. slower ocean waves & majestic planets), while unbounded starry fields
+    // advance smoothly across long 13s–33s asynchronous twinkle cycles without resetting!
+    const frameIdx = entry.unboundedFrame
+      ? Math.floor(elapsedSec * 60 + (entry.phaseDeg || 0)) % 360000
+      : Math.floor(elapsedSec * 60 * (entry.speedMul || 1) + (entry.phaseDeg || 0)) % 360;
     if (frameIdx === entry.lastStampFrame) {
       return false;
     }
@@ -407,6 +414,8 @@ export function applyDrawingAnimFrame(entry, obj, elapsedSec, isPlaying, isDragg
     if (isText) {
       if (entry.baseFillPattern) primaryShape.fillPatternImage(null);
       primaryShape.fill(col);
+    } else if (primaryShape.getAttr?.('isDirectionalTexturedPath')) {
+      primaryShape.setAttr('overrideStrokeColor', col);
     } else {
       primaryShape.stroke(col);
       if (primaryShape.shadowEnabled?.()) {
@@ -426,6 +435,8 @@ export function applyDrawingAnimFrame(entry, obj, elapsedSec, isPlaying, isDragg
     if (isText) {
       if (entry.baseFillPattern) primaryShape.fillPatternImage(null);
       primaryShape.fill(col);
+    } else if (primaryShape.getAttr?.('isDirectionalTexturedPath')) {
+      primaryShape.setAttr('overrideStrokeColor', col);
     } else {
       primaryShape.stroke(col);
       if (primaryShape.shadowEnabled?.()) {

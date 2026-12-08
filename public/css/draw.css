@@ -593,6 +593,10 @@ textarea:focus-visible {
   gap: 7px;
 }
 
+.tools-library-row .tool-btn {
+  height: 44px;
+}
+
 .kaleidoscope-tool-btn,
 .library-switch-btn {
   display: flex;
@@ -607,6 +611,10 @@ textarea:focus-visible {
     border-color 140ms ease,
     transform 120ms ease,
     box-shadow 140ms ease;
+}
+
+.tools-grid .kaleidoscope-tool-btn {
+  height: 48px;
 }
 
 .kaleidoscope-tool-btn {

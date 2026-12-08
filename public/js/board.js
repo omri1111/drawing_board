@@ -9,6 +9,7 @@ import {
   getTileCanvas,
   getScaledTileCanvas,
   getBrushTilePattern,
+  drawDirectionalTexturedStroke,
   getTileMeta,
   getTileFlatRgb,
   getTileFlatCss,
@@ -26,6 +27,7 @@ import {
 } from './draw-animations.js';
 import {
   drawAnimatedStampTrail,
+  getAnimatedStampMeta,
   normalizeStampId,
   STAMP_FRAME_COUNT,
 } from './animated-stamps.js';
@@ -262,11 +264,13 @@ export class DrawingBoard {
         const primary =
           drawMeta?.primaryShape ||
           (node.getClassName() === 'Group' ? node.getChildren()[0] : node);
-        const nextPattern = getBrushTilePattern(strokeTileId, 'realistic', 96);
-        if (primary && nextPattern) {
-          primary.stroke(nextPattern);
-          if (drawMeta) {
-            drawMeta.baseStrokePaint = nextPattern;
+        if (primary && !primary.getAttr?.('isDirectionalTexturedPath')) {
+          const nextPattern = getBrushTilePattern(strokeTileId, 'realistic', 96);
+          if (nextPattern) {
+            primary.stroke(nextPattern);
+            if (drawMeta) {
+              drawMeta.baseStrokePaint = nextPattern;
+            }
           }
         }
         markLayer(node);
@@ -1262,6 +1266,89 @@ export class DrawingBoard {
     return resultNode;
   }
 
+  createDirectionalTexturedPathNode(
+    Konva,
+    {points, style, smooth = true, listening = true},
+  ) {
+    const tileMeta = getTileMeta(style.strokeTile);
+    const tileId = tileMeta ? tileMeta.id : 'wood';
+    const tileStyle = normalizeTileStyle(style.strokeTileStyle);
+    const strokeWidth = Math.max(1.5, Number(style.strokeWidth) || 6);
+    const lineStyle = style.lineStyle || 'normal';
+    const glowColor = tileMeta?.fallbackColor || style.stroke || '#38bdf8';
+    const hitStrokeW = Math.max(18, strokeWidth + 12);
+
+    const shape = new Konva.Shape({
+      listening,
+      perfectDrawEnabled: false,
+      stroke: '#000000',
+      strokeWidth: hitStrokeW,
+      lineCap: 'round',
+      lineJoin: 'round',
+      sceneFunc(context, s) {
+        const pts = s.getAttr('strokePoints');
+        if (!pts || pts.length < 2) return;
+        drawDirectionalTexturedStroke(context._context, pts, {
+          tileId,
+          tileStyle,
+          strokeWidth,
+          lineStyle,
+          glowColor,
+          smooth,
+          overrideColor: s.getAttr('overrideStrokeColor') || null,
+        });
+      },
+      hitFunc(context, s) {
+        const pts = s.getAttr('strokePoints');
+        if (!pts || pts.length < 2) return;
+        context.beginPath();
+        context.moveTo(pts[0], pts[1]);
+        if (pts.length === 2) {
+          context.lineTo(pts[0] + 0.5, pts[1] + 0.5);
+        } else {
+          for (let i = 2; i < pts.length; i += 2) {
+            context.lineTo(pts[i], pts[i + 1]);
+          }
+        }
+        context.strokeShape(s);
+      },
+    });
+
+    shape.setAttr('isDirectionalTexturedPath', true);
+    shape.setAttr('strokePoints', points);
+    shape.setAttr('strokeTileId', tileId);
+    shape.setAttr('strokeTileStyle', tileStyle);
+    shape.setAttr('overrideStrokeColor', null);
+
+    shape.getSelfRect = () => {
+      const pts = shape.getAttr('strokePoints') || [];
+      const pad = strokeWidth * 0.7 + (lineStyle === 'glow' ? strokeWidth * 1.1 : 6);
+      if (pts.length < 2) {
+        return {x: -pad, y: -pad, width: pad * 2, height: pad * 2};
+      }
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (let i = 0; i < pts.length; i += 2) {
+        const x = pts[i];
+        const y = pts[i + 1];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      return {
+        x: minX - pad,
+        y: minY - pad,
+        width: Math.max(pad * 2, maxX - minX + pad * 2),
+        height: Math.max(pad * 2, maxY - minY + pad * 2),
+      };
+    };
+
+    return shape;
+  }
+
   createKonvaNode(obj) {
     const Konva = window.Konva;
     const t = obj.transform || {x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0};
@@ -1281,7 +1368,16 @@ export class DrawingBoard {
           hitStrokeWidth: Math.max(16, (style.strokeWidth || 6) + 10),
           ...extra,
         });
-      node = this.createStyledShapeNode(Konva, shapeFactory, style);
+      if (style.strokeTile && getTileMeta(style.strokeTile)) {
+        node = this.createDirectionalTexturedPathNode(Konva, {
+          points,
+          style,
+          smooth: true,
+          listening: true,
+        });
+      } else {
+        node = this.createStyledShapeNode(Konva, shapeFactory, style);
+      }
       if (isAnimatedDrawingObj(obj)) {
         ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
       }
@@ -1356,19 +1452,22 @@ export class DrawingBoard {
         perfectDrawEnabled: false,
       });
 
+      const rectPad = Math.max(half, stampSize * 1.35);
       shape.getSelfRect = () => ({
-        x: minX - half,
-        y: minY - half,
-        width: Math.max(stampSize, maxX - minX + stampSize),
-        height: Math.max(stampSize, maxY - minY + stampSize),
+        x: minX - rectPad,
+        y: minY - rectPad,
+        width: Math.max(rectPad * 2, maxX - minX + rectPad * 2),
+        height: Math.max(rectPad * 2, maxY - minY + rectPad * 2),
       });
 
+      const stampMeta = getAnimatedStampMeta(stampId);
       shape.setAttr('stampFrameIdx', this.animationsPlaying ? 0 : -1);
       shape.setAttr('drawAnimMeta', {
         id: obj.id,
         type: 'animStampTrail',
         anim: 'stampTrail',
-        speedMul: 1,
+        speedMul: stampMeta.speedMul || 1,
+        unboundedFrame: Boolean(stampMeta.starryField),
         phaseDeg: Math.abs(hash) % 360,
         rootNode: shape,
         lastStampFrame: -1,
@@ -1396,7 +1495,16 @@ export class DrawingBoard {
           hitStrokeWidth: Math.max(18, (style.strokeWidth || 6) + 12),
           ...extra,
         });
-      node = this.createStyledShapeNode(Konva, shapeFactory, style);
+      if (style.strokeTile && getTileMeta(style.strokeTile)) {
+        node = this.createDirectionalTexturedPathNode(Konva, {
+          points,
+          style,
+          smooth: false,
+          listening: true,
+        });
+      } else {
+        node = this.createStyledShapeNode(Konva, shapeFactory, style);
+      }
       if (isAnimatedDrawingObj(obj)) {
         ({node} = enhanceNodeForDrawingAnimation(Konva, node, obj, shapeFactory));
       }
@@ -2023,23 +2131,33 @@ export class DrawingBoard {
     if (tool === 'pen') {
       const strokeStyleProps = this.getActiveStrokeStyleProps();
       this.draftPoints = [pt.x, pt.y, pt.x + 0.1, pt.y + 0.1];
-      this.draftNode = this.createStyledShapeNode(
-        Konva,
-        (extra) =>
-          new Konva.Line({
-            points: this.draftPoints,
-            tension: 0.4,
-            lineCap: 'round',
-            lineJoin: 'round',
-            listening: false,
-            ...extra,
-          }),
-        {
-          ...strokeStyleProps,
-          strokeWidth: this.brushSize,
-          lineStyle: this.lineStyle,
-        },
-      );
+      const draftStyle = {
+        ...strokeStyleProps,
+        strokeWidth: this.brushSize,
+        lineStyle: this.lineStyle,
+      };
+      if (strokeStyleProps.strokeTile && getTileMeta(strokeStyleProps.strokeTile)) {
+        this.draftNode = this.createDirectionalTexturedPathNode(Konva, {
+          points: this.draftPoints,
+          style: draftStyle,
+          smooth: true,
+          listening: false,
+        });
+      } else {
+        this.draftNode = this.createStyledShapeNode(
+          Konva,
+          (extra) =>
+            new Konva.Line({
+              points: this.draftPoints,
+              tension: 0.4,
+              lineCap: 'round',
+              lineJoin: 'round',
+              listening: false,
+              ...extra,
+            }),
+          draftStyle,
+        );
+      }
       this.draftGroup.add(this.draftNode);
       this.overlayLayer.batchDraw();
     } else if (tool === 'stamp') {
@@ -2054,12 +2172,17 @@ export class DrawingBoard {
       const stampSize = this.stampSize;
       const draftSeed = this.draftStampSeed;
       const self = this;
+      const draftMeta = getAnimatedStampMeta(stampId);
+      const draftSpeed = draftMeta.speedMul || 1;
+      const draftUnbounded = Boolean(draftMeta.starryField);
       this.draftNode = new Konva.Shape({
         listening: false,
         perfectDrawEnabled: false,
         sceneFunc(context) {
           const frameIndex = self.animationsPlaying
-            ? Math.floor(performance.now() * 0.06) % STAMP_FRAME_COUNT
+            ? draftUnbounded
+              ? Math.floor(performance.now() * 0.06) % 360000
+              : Math.floor(performance.now() * 0.06 * draftSpeed) % STAMP_FRAME_COUNT
             : -1;
           drawAnimatedStampTrail(context._context, {
             stampId,
@@ -2092,22 +2215,32 @@ export class DrawingBoard {
     } else if (tool === 'line') {
       const strokeStyleProps = this.getActiveStrokeStyleProps();
       this.draftPoints = [pt.x, pt.y, pt.x, pt.y];
-      this.draftNode = this.createStyledShapeNode(
-        Konva,
-        (extra) =>
-          new Konva.Line({
-            points: this.draftPoints,
-            lineCap: 'round',
-            lineJoin: 'round',
-            listening: false,
-            ...extra,
-          }),
-        {
-          ...strokeStyleProps,
-          strokeWidth: this.brushSize,
-          lineStyle: this.lineStyle,
-        },
-      );
+      const draftStyle = {
+        ...strokeStyleProps,
+        strokeWidth: this.brushSize,
+        lineStyle: this.lineStyle,
+      };
+      if (strokeStyleProps.strokeTile && getTileMeta(strokeStyleProps.strokeTile)) {
+        this.draftNode = this.createDirectionalTexturedPathNode(Konva, {
+          points: this.draftPoints,
+          style: draftStyle,
+          smooth: false,
+          listening: false,
+        });
+      } else {
+        this.draftNode = this.createStyledShapeNode(
+          Konva,
+          (extra) =>
+            new Konva.Line({
+              points: this.draftPoints,
+              lineCap: 'round',
+              lineJoin: 'round',
+              listening: false,
+              ...extra,
+            }),
+          draftStyle,
+        );
+      }
       this.draftGroup.add(this.draftNode);
       this.overlayLayer.batchDraw();
     } else if (tool === 'rect') {
@@ -2318,7 +2451,11 @@ export class DrawingBoard {
 
   applyPointsToDraftNode(points) {
     this.forEachChildOrSelf(this.draftNode, (shape) => {
-      shape.points(points);
+      if (shape.getAttr?.('isDirectionalTexturedPath')) {
+        shape.setAttr('strokePoints', points);
+      } else {
+        shape.points(points);
+      }
     });
   }
 

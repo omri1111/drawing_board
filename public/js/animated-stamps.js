@@ -20,13 +20,15 @@ export const ANIMATED_STAMPS = [
   // Elements & Living Nature
   {id: 'fire', label: 'Живой огонь', defaultColor: '#ff5500', fixedPalette: true},
   {id: 'lava', label: 'Раскалённая лава', defaultColor: '#ff3b00', fixedPalette: true},
-  {id: 'water', label: 'Волны воды', defaultColor: '#00b4ff', fixedPalette: true},
+  {id: 'water', label: 'Волны воды', defaultColor: '#00b4ff', fixedPalette: true, speedMul: 0.34},
+  {id: 'wind', label: 'Порыв ветра', defaultColor: '#e0f2fe', fixedPalette: true, speedMul: 0.78},
   {id: 'grass', label: 'Колышущаяся трава', defaultColor: '#00c853', fixedPalette: true},
-  {id: 'leaf', label: 'Живой листок', defaultColor: '#22c55e', randomRotation: true},
-  {id: 'leaf-heart', label: 'Листок-сердечко', defaultColor: '#16a34a', randomRotation: true},
+  {id: 'leaf', label: 'Живой листок', defaultColor: '#22c55e', followDirection: true},
+  {id: 'leaf-heart', label: 'Листок-сердечко', defaultColor: '#16a34a', followDirection: true},
+  {id: 'leaf-pine', label: 'Ветка ёлки', defaultColor: '#15803d', followDirection: true},
   {id: 'rain', label: 'Падающие капли дождя', defaultColor: '#38bdf8', fixedPalette: true},
   {id: 'snow', label: 'Падающие снежинки', defaultColor: '#bae6fd', fixedPalette: true},
-  {id: 'bubbles', label: 'Летящие пузырьки', defaultColor: '#38bdf8', fixedPalette: true},
+  {id: 'bubbles', label: 'Синий пузырёк', defaultColor: '#38bdf8', fixedPalette: true, randomBubbleDrift: true},
   {id: 'lightning', label: 'Гроза и молния', defaultColor: '#dbeafe', fixedPalette: true},
 
   // Christmas Tree Animated Decorations
@@ -37,6 +39,19 @@ export const ANIMATED_STAMPS = [
   {id: 'ornament-star', label: 'Рождественская звезда', defaultColor: '#ffd600', fixedPalette: true},
   {id: 'ornament-candy', label: 'Леденец-трость', defaultColor: '#ff2d55', fixedPalette: true},
   {id: 'ornament-gift', label: 'Праздничный подарок', defaultColor: '#e11d48'},
+
+  // Planets & Space
+  {id: 'planet-sun', label: 'Солнце', defaultColor: '#ffb703', fixedPalette: true, speedMul: 0.16},
+  {id: 'planet-moon', label: 'Луна', defaultColor: '#cbd5e1', fixedPalette: true, speedMul: 0.16},
+  {id: 'planet-saturn', label: 'Сатурн', defaultColor: '#eab308', fixedPalette: true, speedMul: 0.16},
+  {id: 'planet-earth', label: 'Земля', defaultColor: '#38bdf8', fixedPalette: true, speedMul: 0.16},
+
+  // Different Animated Stars
+  {id: 'stars-night', label: 'Звёздное небо', defaultColor: '#ffffff', fixedPalette: true, starryField: true, speedMul: 0.22},
+  {id: 'star-classic', label: 'Мерцающая звёздочка', defaultColor: '#ffd600'},
+  {id: 'starburst', label: 'Крутящаяся звезда', defaultColor: '#00d4ff'},
+  {id: 'shooting-star', label: 'Падающая комета', defaultColor: '#ffaa00'},
+  {id: 'spark', label: 'Волшебная искорка', defaultColor: '#ffe066'},
 
   // Glowing Flowers in Multiple Colors
   {id: 'flower-pink', label: 'Розовый светящийся цветок', defaultColor: '#ff1493', fixedPalette: true},
@@ -52,12 +67,6 @@ export const ANIMATED_STAMPS = [
   {id: 'butterfly-yellow', label: 'Солнечная жёлтая бабочка', defaultColor: '#ffd600', fixedPalette: true},
   {id: 'butterfly-rainbow', label: 'Радужная бабочка', defaultColor: '#ff0099', fixedPalette: true},
   {id: 'butterfly', label: 'Фиолетовая бабочка', defaultColor: '#c026d3'},
-
-  // Different Animated Stars
-  {id: 'star-classic', label: 'Мерцающая звёздочка', defaultColor: '#ffd600'},
-  {id: 'starburst', label: 'Крутящаяся звезда', defaultColor: '#00d4ff'},
-  {id: 'shooting-star', label: 'Падающая комета', defaultColor: '#ffaa00'},
-  {id: 'spark', label: 'Волшебная искорка', defaultColor: '#ffe066'},
 
   // Explosions & Fireworks
   {id: 'firework', label: 'Салют', defaultColor: '#ff0099'},
@@ -462,7 +471,7 @@ function drawRealLightningBolt(ctx, variant, intensity) {
  * Draws one frame (phase in [0, 1)) centered at (0, 0) in canonical 72x72 coordinate space
  * (automatically upscaled to STAMP_FRAME_SIZE during sprite generation).
  */
-function renderStampFrame(ctx, stampId, colorHex, phase) {
+function renderStampFrame(ctx, stampId, colorHex, phase, forPreview = false) {
   const rgb = parseHexRgb(colorHex, [255, 0, 153]);
   const mainCss = rgbCss(rgb[0], rgb[1], rgb[2]);
   const glowCss = rgbCss(rgb[0], rgb[1], rgb[2], 0.5);
@@ -477,241 +486,473 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
   // 1. ELEMENTS & LIVING NATURE
   // ============================================
   if (stampId === 'fire') {
-    // Half-transparent, softly blending flickering flames
-    const sway1 = Math.sin(angle) * 4.8;
-    const sway2 = Math.cos(angle * 2) * 3.4;
-    const stretch = 1 + Math.sin(angle * 2) * 0.11;
-
+    // Realistic turbulent rising fire tongues with feathered outer edges so overlapping stamps merge seamlessly
     ctx.save();
-    ctx.translate(0, 6);
 
-    // Soft translucent ember glow wash (feathered to 0 at edges so stamps merge smoothly)
-    const glow = ctx.createRadialGradient(0, 6, 2, 0, 4, 28);
-    glow.addColorStop(0, 'rgba(255, 111, 0, 0.34)');
-    glow.addColorStop(0.55, 'rgba(255, 61, 0, 0.16)');
-    glow.addColorStop(1, 'rgba(255, 61, 0, 0)');
-    ctx.fillStyle = glow;
+    // Soft ambient radiant heat wash (feathers smoothly to 0 at r = 33)
+    const heatHalo = ctx.createRadialGradient(0, 8, 2, 0, 5, 33);
+    heatHalo.addColorStop(0, 'rgba(255, 145, 0, 0.34)');
+    heatHalo.addColorStop(0.42, 'rgba(234, 58, 0, 0.22)');
+    heatHalo.addColorStop(0.75, 'rgba(180, 20, 0, 0.08)');
+    heatHalo.addColorStop(1, 'rgba(120, 10, 0, 0)');
+    ctx.fillStyle = heatHalo;
     ctx.beginPath();
-    ctx.arc(0, 4, 28, 0, tau);
+    ctx.arc(0, 5, 33, 0, tau);
     ctx.fill();
 
-    // Outer half-transparent red-orange flickering tongue (feathered at bottom & tip)
-    const outerGrad = ctx.createLinearGradient(0, 20, 0, -30 * stretch);
-    outerGrad.addColorStop(0, 'rgba(255, 61, 0, 0.06)');
-    outerGrad.addColorStop(0.28, 'rgba(255, 61, 0, 0.56)');
-    outerGrad.addColorStop(0.7, 'rgba(255, 111, 0, 0.44)');
-    outerGrad.addColorStop(1, 'rgba(255, 171, 0, 0.06)');
-    ctx.shadowColor = 'rgba(255, 61, 0, 0.5)';
-    ctx.shadowBlur = 9;
-    ctx.fillStyle = outerGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, 19);
-    ctx.bezierCurveTo(-19, 17, -21, -2, -9 + sway2 * 0.45, -13);
-    ctx.quadraticCurveTo(-5 + sway1 * 0.5, -24 * stretch, sway1, -30 * stretch);
-    ctx.quadraticCurveTo(9 + sway1 * 0.4, -20, 11 + sway2 * 0.35, -10);
-    ctx.bezierCurveTo(21, -1, 19, 17, 0, 19);
-    ctx.closePath();
-    ctx.fill();
+    // Rising turbulent smoke-kissed crimson & orange billowing flame puffs (continuous upward flow)
+    const puffs = [
+      {bx: -9.5, off: 0.0, w: 12.5, h: 17, drift: -4.2, sway: 3.4, speed: 1},
+      {bx: 9.0, off: 0.22, w: 12.0, h: 16.5, drift: 4.0, sway: -3.6, speed: 1},
+      {bx: -3.5, off: 0.44, w: 14.5, h: 20, drift: -2.0, sway: 4.4, speed: 1},
+      {bx: 4.2, off: 0.66, w: 14.0, h: 19, drift: 2.2, sway: -4.0, speed: 1},
+      {bx: 0.0, off: 0.84, w: 15.5, h: 21, drift: 0.5, sway: 3.8, speed: 1},
+      {bx: -6.0, off: 0.14, w: 10.5, h: 14.5, drift: -2.8, sway: 4.8, speed: 2},
+      {bx: 6.2, off: 0.56, w: 10.5, h: 14.5, drift: 2.6, sway: -4.6, speed: 2},
+    ];
 
-    // Mid translucent amber-gold flame
-    const midGrad = ctx.createLinearGradient(0, 17, 0, -23 * stretch);
-    midGrad.addColorStop(0, 'rgba(255, 145, 0, 0.1)');
-    midGrad.addColorStop(0.32, 'rgba(255, 152, 0, 0.58)');
-    midGrad.addColorStop(0.75, 'rgba(255, 214, 0, 0.46)');
-    midGrad.addColorStop(1, 'rgba(255, 234, 0, 0.06)');
-    ctx.shadowColor = 'rgba(255, 145, 0, 0.45)';
-    ctx.shadowBlur = 6;
-    ctx.fillStyle = midGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, 17);
-    ctx.bezierCurveTo(-13, 15, -14, 1, -5 - sway2 * 0.3, -8);
-    ctx.quadraticCurveTo(-2 + sway1 * 0.4, -19 * stretch, sway1 * 0.72, -23 * stretch);
-    ctx.quadraticCurveTo(7 + sway2 * 0.3, -12, 9, -4);
-    ctx.bezierCurveTo(14, 4, 12, 15, 0, 17);
-    ctx.closePath();
-    ctx.fill();
+    for (const pf of puffs) {
+      const p = (phase * pf.speed + pf.off) % 1;
+      // Smooth envelope: fades in softly at base, peaks mid-flame, feathers out to 0 before top edge
+      const fadeIn = p < 0.18 ? p / 0.18 : 1;
+      const fadeOut = p > 0.55 ? Math.pow(Math.max(0, (1 - p) / 0.45), 1.35) : 1;
+      const alpha = fadeIn * fadeOut;
+      if (alpha <= 0.015) continue;
 
-    // Translucent luminous warm-white inner flame core
-    const coreGrad = ctx.createLinearGradient(0, 14, 0, -12);
-    coreGrad.addColorStop(0, 'rgba(255, 245, 157, 0.18)');
-    coreGrad.addColorStop(0.45, 'rgba(255, 249, 196, 0.68)');
-    coreGrad.addColorStop(1, 'rgba(255, 255, 255, 0.12)');
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = coreGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, 14);
-    ctx.bezierCurveTo(-7, 13, -7, 3, sway2 * 0.32, -12);
-    ctx.bezierCurveTo(7, 3, 7, 13, 0, 14);
-    ctx.closePath();
-    ctx.fill();
+      const py = 21 - p * 44;
+      const px = pf.bx * (1 - p * 0.48) + pf.drift * p + Math.sin(p * tau + pf.off * 9) * pf.sway * p;
+      const rx = pf.w * (1 - p * 0.52);
+      const ry = pf.h * (0.72 + p * 0.42);
 
-    // Soft rising translucent embers
-    for (let i = 0; i < 2; i++) {
-      const p = (phase + i * 0.5) % 1;
-      const sx = (i === 0 ? -9 : 10) + Math.sin(angle + i * 2) * 3.5;
-      const sy = 4 - p * 34;
-      const alpha = Math.sin(p * Math.PI) * 0.65;
-      ctx.globalAlpha = alpha;
-      drawGlowDot(ctx, sx, sy, 2.1 * alpha + 0.6, '#ffd600', '#ffffff');
+      // Color cools realistically as each flame packet rises: white-gold -> bright orange -> deep crimson
+      const g = ctx.createRadialGradient(px, py + ry * 0.25, rx * 0.08, px, py, Math.max(rx, ry));
+      if (p < 0.35) {
+        g.addColorStop(0, `rgba(255, 248, 195, ${0.56 * alpha})`);
+        g.addColorStop(0.35, `rgba(255, 180, 20, ${0.52 * alpha})`);
+        g.addColorStop(0.7, `rgba(245, 72, 0, ${0.32 * alpha})`);
+        g.addColorStop(1, 'rgba(180, 18, 0, 0)');
+      } else {
+        const cool = (p - 0.35) / 0.65;
+        g.addColorStop(0, `rgba(255, ${Math.round(185 - cool * 95)}, ${Math.round(30 - cool * 25)}, ${0.5 * alpha})`);
+        g.addColorStop(0.45, `rgba(235, ${Math.round(78 - cool * 45)}, 0, ${0.34 * alpha})`);
+        g.addColorStop(0.82, `rgba(165, 22, 0, ${0.14 * alpha})`);
+        g.addColorStop(1, 'rgba(90, 10, 0, 0)');
+      }
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(Math.sin(p * tau + pf.off * 5) * 0.22);
+      ctx.scale(1, ry / Math.max(1, rx));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, tau);
+      ctx.fill();
+      ctx.restore();
     }
+
+    // Incandescent undulating central flame tongues (soft feathered linear gradients)
+    const tongues = [
+      {x: -5.5, h: 25, w: 8.5, off: 0.4},
+      {x: 0.5, h: 31, w: 10.5, off: 0.0},
+      {x: 6.2, h: 23, w: 8.0, off: 2.1},
+    ];
+    for (const tg of tongues) {
+      const swayTip = Math.sin(angle * 2 + tg.off) * 4.5 + Math.cos(angle + tg.off) * 2.2;
+      const hDyn = tg.h * (0.9 + 0.14 * Math.sin(angle * 2 + tg.off * 1.7));
+      const baseY = 19;
+      const tipY = baseY - hDyn;
+
+      const tGrad = ctx.createLinearGradient(tg.x, baseY + 3, tg.x + swayTip, tipY);
+      tGrad.addColorStop(0, 'rgba(255, 160, 20, 0)');
+      tGrad.addColorStop(0.22, 'rgba(255, 245, 175, 0.52)');
+      tGrad.addColorStop(0.55, 'rgba(255, 130, 10, 0.44)');
+      tGrad.addColorStop(0.85, 'rgba(220, 38, 0, 0.18)');
+      tGrad.addColorStop(1, 'rgba(180, 15, 0, 0)');
+
+      ctx.fillStyle = tGrad;
+      ctx.beginPath();
+      ctx.moveTo(tg.x, baseY + 2);
+      ctx.bezierCurveTo(
+        tg.x - tg.w,
+        baseY - hDyn * 0.22,
+        tg.x - tg.w * 0.65 + swayTip * 0.45,
+        baseY - hDyn * 0.72,
+        tg.x + swayTip,
+        tipY,
+      );
+      ctx.bezierCurveTo(
+        tg.x + tg.w * 0.65 + swayTip * 0.45,
+        baseY - hDyn * 0.72,
+        tg.x + tg.w,
+        baseY - hDyn * 0.22,
+        tg.x,
+        baseY + 2,
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Hot white-yellow glowing heart at base (feathered radial)
+    const heart = ctx.createRadialGradient(Math.sin(angle) * 1.5, 13, 1, 0, 13, 13);
+    heart.addColorStop(0, 'rgba(255, 255, 238, 0.68)');
+    heart.addColorStop(0.45, 'rgba(255, 224, 102, 0.34)');
+    heart.addColorStop(1, 'rgba(255, 145, 0, 0)');
+    ctx.fillStyle = heart;
+    ctx.beginPath();
+    ctx.arc(0, 13, 13, 0, tau);
+    ctx.fill();
+
+    // Fine rising incandescent ember sparks fading out smoothly
+    for (let i = 0; i < 4; i++) {
+      const p = (phase + i * 0.25) % 1;
+      const sx = (i - 1.5) * 7.5 + Math.sin(p * tau * 1.5 + i * 2.4) * 4.5;
+      const sy = 14 - p * 44;
+      const a = Math.sin(p * Math.PI) * 0.75;
+      if (a <= 0.03) continue;
+      ctx.save();
+      ctx.globalAlpha = a;
+      drawGlowDot(ctx, sx, sy, 1.45 * a + 0.45, '#ffab00', '#fffde7');
+      ctx.restore();
+    }
+
     ctx.restore();
     return;
   }
 
   if (stampId === 'lava') {
-    // Half-transparent, edge-feathered flowing molten lava that blends seamlessly over backgrounds
+    // Realistic flowing molten magma with glowing fissures, drifting cooling basalt crust & edge fade for seamless merging
     ctx.save();
-    const wobble = Math.sin(angle) * 2.2;
 
-    // Soft translucent radial magma glow (fades smoothly to 0 at edges — zero hard rim!)
-    const grad = ctx.createRadialGradient(-2, -1, 2, 0, 1, 31);
-    grad.addColorStop(0, 'rgba(255, 214, 0, 0.44)');
-    grad.addColorStop(0.38, 'rgba(255, 109, 0, 0.46)');
-    grad.addColorStop(0.72, 'rgba(213, 0, 0, 0.28)');
-    grad.addColorStop(1, 'rgba(183, 28, 28, 0)');
-    ctx.fillStyle = grad;
+    // Outer molten radial glow (feathered cleanly to 0 at r = 33 so adjacent stamps merge without seams)
+    const baseGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, 33);
+    baseGlow.addColorStop(0, 'rgba(255, 165, 0, 0.62)');
+    baseGlow.addColorStop(0.36, 'rgba(235, 62, 0, 0.56)');
+    baseGlow.addColorStop(0.68, 'rgba(155, 20, 0, 0.34)');
+    baseGlow.addColorStop(0.88, 'rgba(90, 10, 0, 0.12)');
+    baseGlow.addColorStop(1, 'rgba(40, 8, 5, 0)');
+    ctx.fillStyle = baseGlow;
     ctx.beginPath();
-    ctx.ellipse(0, 1, 30 + wobble * 0.5, 24 - wobble * 0.4, Math.sin(angle) * 0.06, 0, tau);
+    ctx.arc(0, 0, 33, 0, tau);
     ctx.fill();
 
-    // Two edge-feathered undulating molten gold-orange veins so adjacent stamps merge into a lava river
-    const veins = [
-      {y: -5, amp: 3.4, shift: 0, width: 4.2, midCol: 'rgba(255, 234, 0, 0.56)'},
-      {y: 7, amp: 3.0, shift: 2.3, width: 3.6, midCol: 'rgba(255, 145, 0, 0.52)'},
-    ];
+    // Flowing incandescent magma rivers meandering across the molten surface (feathered to 0 at both ends)
     ctx.lineCap = 'round';
-    for (const v of veins) {
-      const vg = ctx.createLinearGradient(-28, 0, 28, 0);
-      vg.addColorStop(0, 'rgba(255, 145, 0, 0)');
-      vg.addColorStop(0.24, v.midCol);
-      vg.addColorStop(0.76, v.midCol);
-      vg.addColorStop(1, 'rgba(255, 145, 0, 0)');
-      ctx.shadowColor = 'rgba(255, 171, 0, 0.45)';
-      ctx.shadowBlur = 5;
-      ctx.strokeStyle = vg;
-      ctx.lineWidth = v.width;
-      ctx.beginPath();
-      for (let i = 0; i <= 16; i++) {
-        const u = i / 16;
-        const x = -28 + u * 56;
-        const y = v.y + Math.sin(u * tau * 1.2 - angle + v.shift) * v.amp;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
+    const magmaStreams = [
+      {y: -9.5, amp: 3.6, shift: 0.0, w: 6.2, coreW: 2.3, hot: 0.72},
+      {y: 0.5, amp: 4.2, shift: 2.1, w: 7.4, coreW: 2.8, hot: 0.82},
+      {y: 10.5, amp: 3.4, shift: 4.3, w: 5.8, coreW: 2.0, hot: 0.66},
+    ];
+    for (const st of magmaStreams) {
+      const traceStream = () => {
+        ctx.beginPath();
+        for (let i = 0; i <= 18; i++) {
+          const u = i / 18;
+          const x = -29 + u * 58;
+          const y =
+            st.y +
+            Math.sin(u * tau * 1.1 - angle + st.shift) * st.amp +
+            Math.cos(u * tau * 2.1 + angle + st.shift) * 1.1;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+      };
+
+      // Wide glowing orange-red magma current
+      const outerG = ctx.createLinearGradient(-29, 0, 29, 0);
+      outerG.addColorStop(0, 'rgba(255, 85, 0, 0)');
+      outerG.addColorStop(0.22, 'rgba(255, 105, 0, 0.58)');
+      outerG.addColorStop(0.5, 'rgba(255, 165, 0, 0.72)');
+      outerG.addColorStop(0.78, 'rgba(255, 105, 0, 0.58)');
+      outerG.addColorStop(1, 'rgba(255, 85, 0, 0)');
+      ctx.strokeStyle = outerG;
+      ctx.lineWidth = st.w;
+      traceStream();
+      ctx.stroke();
+
+      // White-yellow superheated core filament inside the vein
+      const coreG = ctx.createLinearGradient(-25, 0, 25, 0);
+      coreG.addColorStop(0, 'rgba(255, 245, 160, 0)');
+      coreG.addColorStop(0.26, `rgba(255, 232, 110, ${st.hot})`);
+      coreG.addColorStop(0.5, `rgba(255, 252, 210, ${st.hot})`);
+      coreG.addColorStop(0.74, `rgba(255, 232, 110, ${st.hot})`);
+      coreG.addColorStop(1, 'rgba(255, 245, 160, 0)');
+      ctx.strokeStyle = coreG;
+      ctx.lineWidth = st.coreW;
+      traceStream();
       ctx.stroke();
     }
 
-    // Two gentle translucent bubbling magma blisters
-    const bubbles = [
-      {x: -8, y: -2, offset: 0.0},
-      {x: 9, y: 5, offset: 0.5},
+    // Drifting dark cooling volcanic basalt crust islands (gives authentic contrast against glowing magma cracks!)
+    const crusts = [
+      {bx: -11, by: -6, rx: 7.5, ry: 4.2, rot: -0.25, off: 0.0},
+      {bx: 8, by: -4, rx: 8.2, ry: 4.5, rot: 0.22, off: 0.34},
+      {bx: -5, by: 6.5, rx: 8.8, ry: 4.6, rot: 0.14, off: 0.66},
+      {bx: 11, by: 7.5, rx: 6.2, ry: 3.6, rot: -0.3, off: 0.18},
     ];
-    for (const b of bubbles) {
+    for (const cr of crusts) {
+      const p = (phase + cr.off) % 1;
+      const cx = cr.bx + Math.sin(angle + cr.off * tau) * 3.8;
+      const cy = cr.by + Math.cos(angle + cr.off * tau) * 1.9;
+      const distFade = Math.max(0, 1 - Math.hypot(cx, cy) / 28);
+      const pulseAlpha = (0.46 + 0.18 * Math.sin(p * tau)) * distFade;
+      if (pulseAlpha <= 0.04) continue;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(cr.rot + Math.sin(angle + cr.off * 5) * 0.08);
+      const cg = ctx.createRadialGradient(0, 0, 1, 0, 0, cr.rx);
+      cg.addColorStop(0, `rgba(34, 14, 10, ${pulseAlpha * 1.15})`);
+      cg.addColorStop(0.68, `rgba(58, 18, 10, ${pulseAlpha * 0.85})`);
+      cg.addColorStop(0.9, `rgba(180, 42, 0, ${pulseAlpha * 0.42})`);
+      cg.addColorStop(1, 'rgba(180, 42, 0, 0)');
+      ctx.scale(1, cr.ry / cr.rx);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 0, cr.rx, 0, tau);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Slowly swelling & popping viscous molten magma bubbles
+    const magmaBubbles = [
+      {x: -7, y: 1, offset: 0.08, maxR: 5.2},
+      {x: 6, y: -6, offset: 0.45, maxR: 4.4},
+      {x: 2, y: 9, offset: 0.78, maxR: 4.2},
+    ];
+    for (const b of magmaBubbles) {
       const p = (phase + b.offset) % 1;
       if (p < 0.72) {
         const k = p / 0.72;
-        const r = 2.0 + k * 4.8;
+        const r = 1.4 + k * b.maxR;
+        const a = Math.min(1, k * 2.5) * 0.78;
         ctx.save();
-        ctx.globalAlpha = 0.58;
-        ctx.shadowColor = '#ffab00';
-        ctx.shadowBlur = 5;
-        ctx.fillStyle = '#ff9100';
+        ctx.globalAlpha = a;
+        const bg = ctx.createRadialGradient(b.x - r * 0.25, b.y - r * 0.25, 0.5, b.x, b.y, r);
+        bg.addColorStop(0, '#fffde7');
+        bg.addColorStop(0.42, '#ffb300');
+        bg.addColorStop(0.82, '#e64a19');
+        bg.addColorStop(1, 'rgba(183, 28, 28, 0)');
+        ctx.fillStyle = bg;
         ctx.beginPath();
-        ctx.arc(b.x, b.y - k * 1.8, r, 0, tau);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 245, 157, 0.85)';
-        ctx.beginPath();
-        ctx.arc(b.x - r * 0.28, b.y - k * 1.8 - r * 0.28, r * 0.36, 0, tau);
+        ctx.arc(b.x, b.y, r, 0, tau);
         ctx.fill();
         ctx.restore();
       } else {
         const popK = (p - 0.72) / 0.28;
         ctx.save();
-        ctx.globalAlpha = (1 - popK) * 0.62;
+        ctx.globalAlpha = (1 - popK) * 0.72;
         ctx.strokeStyle = '#ffea00';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.4 * (1 - popK * 0.5);
         ctx.beginPath();
-        ctx.arc(b.x, b.y - 1.8, 6 + popK * 4.5, 0, tau);
+        ctx.arc(b.x, b.y, b.maxR + popK * 4.5, 0, tau);
         ctx.stroke();
         ctx.restore();
       }
     }
+
     ctx.restore();
     return;
   }
 
   if (stampId === 'water') {
-    // Subtle, semi-transparent, edge-feathered water currents & ripples that merge seamlessly on any blue background
+    // Realistic ocean/sea waves rolling smoothly DOWNWARD toward shore, soft-feathered on all edges to merge into a sea
     ctx.save();
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
 
-    // Very soft translucent water shimmer glow (zero visible edge)
-    const shimmer = ctx.createRadialGradient(0, 0, 3, 0, 0, 31);
-    shimmer.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
-    shimmer.addColorStop(0.55, 'rgba(14, 165, 233, 0.12)');
-    shimmer.addColorStop(1, 'rgba(14, 165, 233, 0)');
-    ctx.fillStyle = shimmer;
+    // Soft translucent sea depth sheen (feathered to 0 at edges so overlapping stamps merge seamlessly)
+    const seaSheen = ctx.createRadialGradient(0, 0, 3, 0, 0, 33);
+    seaSheen.addColorStop(0, 'rgba(14, 165, 233, 0.24)');
+    seaSheen.addColorStop(0.55, 'rgba(2, 132, 199, 0.14)');
+    seaSheen.addColorStop(1, 'rgba(2, 132, 199, 0)');
+    ctx.fillStyle = seaSheen;
     ctx.beginPath();
-    ctx.arc(0, 0, 31, 0, tau);
+    ctx.arc(0, 0, 33, 0, tau);
     ctx.fill();
 
-    const rows = [
-      {y: -11, amp: 2.8, width: 4.8, hiWidth: 1.5, shift: 0.0, alpha: 0.34, hiAlpha: 0.46},
-      {y: 0, amp: 3.3, width: 5.4, hiWidth: 1.8, shift: 1.9, alpha: 0.40, hiAlpha: 0.56},
-      {y: 11, amp: 2.7, width: 4.6, hiWidth: 1.5, shift: 3.7, alpha: 0.32, hiAlpha: 0.44},
+    // 3 staggered ocean wave trains continuously rolling DOWNWARD (top -> bottom)
+    const waveCount = 3;
+    for (let k = 0; k < waveCount; k++) {
+      const p = (phase + k / waveCount) % 1;
+      const baseY = -27 + p * 54;
+      // Smooth vertical fade-in at top, lush peak mid-roll, gentle shoreline foam dissolve at bottom
+      const fadeIn = p < 0.22 ? p / 0.22 : 1;
+      const fadeOut = p > 0.66 ? Math.pow(Math.max(0, (1 - p) / 0.34), 1.2) : 1;
+      const vAlpha = fadeIn * fadeOut;
+      if (vAlpha <= 0.015) continue;
+
+      // Slight organic horizontal undulation & wave crest curl as the wave advances downward
+      const wavePoints = [];
+      const steps = 20;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = -31 + u * 62;
+        const swell =
+          Math.sin(u * Math.PI * 2.1 + k * 2.2 + p * 1.4) * 2.4 +
+          Math.cos(u * Math.PI * 4.2 - angle * 0.5 + k) * 0.9;
+        // Slight downward bow in the middle like a real approaching shore wave
+        const bow = Math.sin(u * Math.PI) * 2.6;
+        wavePoints.push([x, baseY + swell + bow]);
+      }
+
+      const traceCurve = (yOff = 0) => {
+        ctx.beginPath();
+        for (let i = 0; i < wavePoints.length; i++) {
+          const [wx, wy] = wavePoints[i];
+          if (i === 0) ctx.moveTo(wx, wy + yOff);
+          else ctx.lineTo(wx, wy + yOff);
+        }
+      };
+
+      // 1) Translucent deep-ocean trough shadow just behind (above) the rolling crest
+      const troughG = ctx.createLinearGradient(-31, 0, 31, 0);
+      troughG.addColorStop(0, 'rgba(3, 105, 161, 0)');
+      troughG.addColorStop(0.22, `rgba(3, 105, 161, ${0.34 * vAlpha})`);
+      troughG.addColorStop(0.5, `rgba(7, 89, 133, ${0.42 * vAlpha})`);
+      troughG.addColorStop(0.78, `rgba(3, 105, 161, ${0.34 * vAlpha})`);
+      troughG.addColorStop(1, 'rgba(3, 105, 161, 0)');
+      ctx.strokeStyle = troughG;
+      ctx.lineWidth = 7.2;
+      traceCurve(-3.0);
+      ctx.stroke();
+
+      // 2) Sunlit turquoise-aqua wave body advancing forward (downward)
+      const bodyG = ctx.createLinearGradient(-31, 0, 31, 0);
+      bodyG.addColorStop(0, 'rgba(14, 165, 233, 0)');
+      bodyG.addColorStop(0.2, `rgba(56, 189, 248, ${0.48 * vAlpha})`);
+      bodyG.addColorStop(0.5, `rgba(103, 232, 249, ${0.58 * vAlpha})`);
+      bodyG.addColorStop(0.8, `rgba(56, 189, 248, ${0.48 * vAlpha})`);
+      bodyG.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      ctx.strokeStyle = bodyG;
+      ctx.lineWidth = 5.4;
+      traceCurve(0.2);
+      ctx.stroke();
+
+      // 3) Realistic frothy white seafoam breaking crest (thickens gently as wave approaches bottom!)
+      const foamBoost = 0.65 + 0.55 * Math.sin(p * Math.PI);
+      const foamG = ctx.createLinearGradient(-28, 0, 28, 0);
+      foamG.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      foamG.addColorStop(0.22, `rgba(224, 242, 254, ${0.68 * vAlpha * foamBoost})`);
+      foamG.addColorStop(0.5, `rgba(255, 255, 255, ${0.9 * vAlpha * foamBoost})`);
+      foamG.addColorStop(0.78, `rgba(224, 242, 254, ${0.68 * vAlpha * foamBoost})`);
+      foamG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.strokeStyle = foamG;
+      ctx.lineWidth = 2.3 + p * 1.1;
+      traceCurve(2.2);
+      ctx.stroke();
+
+      // Delicate broken lace seafoam trail just behind the breaking crest
+      const laceG = ctx.createLinearGradient(-24, 0, 24, 0);
+      laceG.addColorStop(0, 'rgba(240, 249, 255, 0)');
+      laceG.addColorStop(0.3, `rgba(224, 242, 254, ${0.42 * vAlpha})`);
+      laceG.addColorStop(0.7, `rgba(224, 242, 254, ${0.42 * vAlpha})`);
+      laceG.addColorStop(1, 'rgba(240, 249, 255, 0)');
+      ctx.strokeStyle = laceG;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([4.5, 4.2]);
+      ctx.lineDashOffset = k * 5 - p * 8;
+      traceCurve(-0.8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Tiny sparkling sunlit crest highlights rolling downward with the wave
+      const glintIdx = Math.round(steps * (0.32 + ((k * 0.27) % 0.42)));
+      const [gx, gy] = wavePoints[glintIdx];
+      ctx.save();
+      ctx.globalAlpha = vAlpha * 0.72;
+      drawGlowDot(ctx, gx, gy + 1.8, 1.8, '#bae6fd', '#ffffff');
+      ctx.restore();
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'wind') {
+    // Realistic horizontal wind gust flowing smoothly left-to-right with graceful aerodynamic curls
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const gusts = [
+      {y: -14, len: 30, amp: 2.2, curlR: 4.5, curlDir: -1, off: 0.0, w: 2.3, hasCurl: true},
+      {y: -3, len: 36, amp: 2.8, curlR: 5.2, curlDir: -1, off: 0.34, w: 2.8, hasCurl: true},
+      {y: 7, len: 33, amp: 2.4, curlR: 4.6, curlDir: 1, off: 0.66, w: 2.4, hasCurl: true},
+      {y: 16, len: 24, amp: 1.6, curlR: 0, curlDir: 1, off: 0.18, w: 1.7, hasCurl: false},
     ];
 
-    for (const row of rows) {
-      // Edge-feathered translucent aqua swell (fades smoothly to 0 at left & right ends!)
-      const waveGrad = ctx.createLinearGradient(-30, 0, 30, 0);
-      waveGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      waveGrad.addColorStop(0.24, `rgba(56, 189, 248, ${row.alpha})`);
-      waveGrad.addColorStop(0.5, `rgba(125, 211, 252, ${row.alpha + 0.08})`);
-      waveGrad.addColorStop(0.76, `rgba(56, 189, 248, ${row.alpha})`);
-      waveGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    for (const g of gusts) {
+      const p = (phase + g.off) % 1;
+      // Moves strictly left-to-right across the stamp, fading in smoothly on left and fading out cleanly on right
+      const fadeIn = p < 0.24 ? p / 0.24 : 1;
+      const fadeOut = p > 0.68 ? Math.pow(Math.max(0, (1 - p) / 0.32), 1.2) : 1;
+      const alpha = fadeIn * fadeOut;
+      if (alpha <= 0.015) continue;
 
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = waveGrad;
-      ctx.lineWidth = row.width;
-      ctx.beginPath();
-      for (let i = 0; i <= 18; i++) {
-        const u = i / 18;
-        const x = -30 + u * 60;
-        const y = row.y + Math.sin(u * tau * 1.15 - angle + row.shift) * row.amp;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
+      const headX = -22 + p * 54;
+      const tailX = headX - g.len;
+      const baseY = g.y + Math.sin(p * tau + g.off * 6) * 1.6;
+
+      const traceWindRibbon = () => {
+        ctx.beginPath();
+        const segs = 14;
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const x = tailX + u * g.len;
+          const y = baseY + Math.sin(u * Math.PI * 1.8 - p * tau) * g.amp * u;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        if (g.hasCurl) {
+          // Graceful aerodynamic wind curl at the leading tip
+          const endY = baseY + Math.sin(Math.PI * 1.8 - p * tau) * g.amp;
+          const cy = endY + g.curlDir * g.curlR;
+          const startAng = g.curlDir < 0 ? Math.PI / 2 : -Math.PI / 2;
+          const endAng = startAng + g.curlDir * Math.PI * 1.48;
+          ctx.arc(headX, cy, g.curlR, startAng, endAng, g.curlDir < 0);
+        }
+      };
+
+      // Subtle translucent cool-sky aerodynamic mist underlay (soft and airy, not stark white)
+      const underGrad = ctx.createLinearGradient(tailX, 0, headX + g.curlR, 0);
+      underGrad.addColorStop(0, 'rgba(125, 211, 252, 0)');
+      underGrad.addColorStop(0.35, `rgba(125, 211, 252, ${0.15 * alpha})`);
+      underGrad.addColorStop(0.82, `rgba(147, 197, 253, ${0.22 * alpha})`);
+      underGrad.addColorStop(1, `rgba(147, 197, 253, ${0.07 * alpha})`);
+      ctx.strokeStyle = underGrad;
+      ctx.lineWidth = g.w + 2.0;
+      traceWindRibbon();
       ctx.stroke();
 
-      // Delicate translucent white-cyan sunlit crest reflection
-      const hiGrad = ctx.createLinearGradient(-26, 0, 26, 0);
-      hiGrad.addColorStop(0, 'rgba(240, 249, 255, 0)');
-      hiGrad.addColorStop(0.3, `rgba(224, 242, 254, ${row.hiAlpha})`);
-      hiGrad.addColorStop(0.7, `rgba(255, 255, 255, ${row.hiAlpha})`);
-      hiGrad.addColorStop(1, 'rgba(240, 249, 255, 0)');
-
-      ctx.strokeStyle = hiGrad;
-      ctx.lineWidth = row.hiWidth;
-      ctx.beginPath();
-      for (let i = 0; i <= 18; i++) {
-        const u = i / 18;
-        const x = -26 + u * 52;
-        const y = row.y - 1.2 + Math.sin(u * tau * 1.15 - angle + row.shift) * row.amp;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
+      // Delicate semi-transparent pale-blue/mist wind core stream
+      const coreGrad = ctx.createLinearGradient(tailX, 0, headX + g.curlR, 0);
+      coreGrad.addColorStop(0, 'rgba(224, 242, 254, 0)');
+      coreGrad.addColorStop(0.32, `rgba(219, 234, 254, ${0.32 * alpha})`);
+      coreGrad.addColorStop(0.78, `rgba(240, 249, 255, ${0.46 * alpha})`);
+      coreGrad.addColorStop(1, `rgba(224, 242, 254, ${0.14 * alpha})`);
+      ctx.strokeStyle = coreGrad;
+      ctx.lineWidth = g.w * 0.85;
+      traceWindRibbon();
       ctx.stroke();
     }
 
-    // Two gentle drifting sunlit water glints
-    for (let i = 0; i < 2; i++) {
-      const p = (phase + i * 0.5) % 1;
-      const gx = -18 + p * 36;
-      const gy = (i === 0 ? -5 : 6) + Math.sin(p * tau + i * 2) * 2.4;
-      const a = Math.sin(p * Math.PI) * 0.62;
-      ctx.globalAlpha = a;
-      drawGlowDot(ctx, gx, gy, 1.8 * a + 0.5, '#e0f2fe', '#ffffff');
+    // Faint airy breeze motes sweeping left-to-right
+    for (let i = 0; i < 3; i++) {
+      const p = (phase + i * 0.33) % 1;
+      const mx = -30 + p * 60;
+      const my = (i - 1) * 11 + Math.sin(p * tau * 1.5 + i) * 2.5;
+      const ma = Math.sin(p * Math.PI) * 0.32;
+      ctx.save();
+      ctx.globalAlpha = ma;
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(mx - 4.5, my);
+      ctx.lineTo(mx + 2, my);
+      ctx.stroke();
+      ctx.restore();
     }
+
     ctx.restore();
     return;
   }
@@ -848,7 +1089,7 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
   }
 
   if (stampId === 'leaf-heart') {
-    // Heart-shaped botanical leaf (sweetheart/linden leaf) that sways gently in the breeze
+    // Heart-shaped botanical leaf (stem at bottom cleft, pointed leaf tip UP so direction follows drawing cleanly!)
     const darkRgb = [rgb[0] * 0.4, rgb[1] * 0.48, rgb[2] * 0.35];
     const lightRgb = mixWithWhite(rgb, 0.44);
     const veinRgb = mixWithWhite(rgb, 0.74);
@@ -862,36 +1103,36 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
     const flutter = 1 + Math.sin(angle * 2) * 0.045;
 
     ctx.save();
-    // Pivot gently near the top cleft stem
-    ctx.translate(0, -14);
+    // Pivot gently near the bottom cleft stem
+    ctx.translate(0, 14);
     ctx.rotate(sway);
     ctx.scale(flutter, 1);
-    ctx.translate(0, 14);
+    ctx.translate(0, -14);
 
-    // Graceful curved stem emerging from the heart cleft
+    // Graceful curved stem entering the bottom heart cleft
     ctx.strokeStyle = stemCss;
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.quadraticCurveTo(2.5, -20, 6, -26);
+    ctx.moveTo(0, 10);
+    ctx.quadraticCurveTo(-2.2, 19, -4.5, 26);
     ctx.stroke();
 
-    // Lush heart-shaped leaf blade (two rounded heart lobes at top, soft leaf tip at bottom)
+    // Lush heart-shaped leaf blade (two rounded heart lobes at bottom, pointed leaf tip at top)
     ctx.shadowColor = rgbCss(rgb[0], rgb[1], rgb[2], 0.46);
     ctx.shadowBlur = 7;
 
-    const grad = ctx.createLinearGradient(-18, -18, 18, 22);
+    const grad = ctx.createLinearGradient(-18, -22, 18, 18);
     grad.addColorStop(0, lightCss);
     grad.addColorStop(0.52, mainCss);
     grad.addColorStop(1, darkCss);
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(tipBend, 24);
-    ctx.bezierCurveTo(-18, 11, -27, -6, -15, -17);
-    ctx.bezierCurveTo(-7, -23, -1, -16, 0, -11);
-    ctx.bezierCurveTo(1, -16, 7, -23, 15, -17);
-    ctx.bezierCurveTo(27, -6, 18, 11, tipBend, 24);
+    ctx.moveTo(tipBend, -24);
+    ctx.bezierCurveTo(-18, -11, -27, 6, -15, 17);
+    ctx.bezierCurveTo(-7, 23, -1, 16, 0, 11);
+    ctx.bezierCurveTo(1, 16, 7, 23, 15, 17);
+    ctx.bezierCurveTo(27, 6, 18, -11, tipBend, -24);
     ctx.closePath();
     ctx.fill();
 
@@ -899,10 +1140,10 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
     ctx.shadowBlur = 0;
     ctx.fillStyle = rgbCss(lightRgb[0], lightRgb[1], lightRgb[2], 0.26);
     ctx.beginPath();
-    ctx.moveTo(tipBend, 23);
-    ctx.bezierCurveTo(-17, 10, -25, -6, -14, -16);
-    ctx.bezierCurveTo(-7, -21, -1, -15, 0, -10);
-    ctx.quadraticCurveTo(tipBend * 0.35, 6, tipBend, 23);
+    ctx.moveTo(tipBend, -23);
+    ctx.bezierCurveTo(-17, -10, -25, 6, -14, 16);
+    ctx.bezierCurveTo(-7, 21, -1, 15, 0, 10);
+    ctx.quadraticCurveTo(tipBend * 0.35, -6, tipBend, -23);
     ctx.closePath();
     ctx.fill();
 
@@ -910,33 +1151,117 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
     ctx.strokeStyle = veinCss;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.quadraticCurveTo(tipBend * 0.35, 6, tipBend * 0.9, 20);
+    ctx.moveTo(0, 10);
+    ctx.quadraticCurveTo(tipBend * 0.35, -6, tipBend * 0.9, -20);
     ctx.stroke();
 
     ctx.lineWidth = 1.05;
     for (const side of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(0, -8);
-      ctx.quadraticCurveTo(side * 10, -13, side * 14, -5);
+      ctx.moveTo(0, 8);
+      ctx.quadraticCurveTo(side * 10, 13, side * 14, 5);
       ctx.stroke();
 
       ctx.beginPath();
       ctx.moveTo(tipBend * 0.22, 0);
-      ctx.quadraticCurveTo(side * 9, 0, side * 12, 6);
+      ctx.quadraticCurveTo(side * 9, 0, side * 12, -6);
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.moveTo(tipBend * 0.45, 8);
-      ctx.quadraticCurveTo(side * 6, 9, side * 7.5, 13);
+      ctx.moveTo(tipBend * 0.45, -8);
+      ctx.quadraticCurveTo(side * 6, -9, side * 7.5, -13);
       ctx.stroke();
     }
 
     // Soft glossy sun glint on left heart lobe
     ctx.fillStyle = `rgba(255,255,255,${0.22 + pulse * 0.18})`;
     ctx.beginPath();
-    ctx.ellipse(-9.5, -7, 4.2, 2.8, -0.55, 0, tau);
+    ctx.ellipse(-9.5, 6, 4.2, 2.8, 0.55, 0, tau);
     ctx.fill();
+
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'leaf-pine') {
+    // Lush animated Christmas tree evergreen spruce/pine twig (stem at bottom, tip pointing UP so it follows drawing direction!)
+    const deepRgb = [rgb[0] * 0.34, rgb[1] * 0.46, rgb[2] * 0.34];
+    const midRgb = [rgb[0] * 0.84, rgb[1] * 0.94, rgb[2] * 0.84];
+    const brightNeedleRgb = mixWithWhite(rgb, 0.38);
+    const tipRgb = mixWithWhite(rgb, 0.58);
+    const deepCss = rgbCss(deepRgb[0], deepRgb[1], deepRgb[2]);
+    const midCss = rgbCss(midRgb[0], midRgb[1], midRgb[2]);
+    const brightNeedleCss = rgbCss(brightNeedleRgb[0], brightNeedleRgb[1], brightNeedleRgb[2]);
+    const tipCss = rgbCss(tipRgb[0], tipRgb[1], tipRgb[2]);
+
+    const sway = Math.sin(angle) * 0.14;
+    const tipBend = Math.sin(angle - 0.45) * 2.4;
+
+    ctx.save();
+    ctx.translate(0, 22);
+    ctx.rotate(sway);
+    ctx.translate(0, -22);
+
+    ctx.lineCap = 'round';
+    ctx.shadowColor = rgbCss(rgb[0], rgb[1], rgb[2], 0.35);
+    ctx.shadowBlur = 5;
+
+    // Helper to draw a dense fan of spruce needles along the central woody stem
+    const drawNeedleLayer = (strokeCol, lineW, lenScale, spreadBias, needleWiggle) => {
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = lineW;
+      const rows = 9;
+      for (let i = 0; i < rows; i++) {
+        const t = i / (rows - 1); // 0 = base, 1 = tip
+        const sy = 19 - t * 39;
+        const sx = tipBend * t * t;
+        // Full rounded spruce taper: wide near lower-mid, tapering sharply at top
+        const baseLen = (1 - t * 0.64) * (0.78 + Math.sin(t * Math.PI) * 0.34) * 19.5 * lenScale;
+        const fanAngle = (0.62 - t * 0.24) + spreadBias;
+        const flutter = Math.sin(angle * 2 + i * 0.75) * needleWiggle;
+
+        for (const side of [-1, 1]) {
+          const ang = -Math.PI / 2 + side * (fanAngle + flutter);
+          const nx = sx + Math.cos(ang) * baseLen;
+          const ny = sy + Math.sin(ang) * baseLen;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.quadraticCurveTo(
+            sx + side * baseLen * 0.38,
+            sy - baseLen * 0.32,
+            nx,
+            ny,
+          );
+          ctx.stroke();
+        }
+      }
+    };
+
+    // Pass 1: Deep forest-green back needles
+    drawNeedleLayer(deepCss, 3.0, 1.06, 0.14, 0.04);
+    ctx.shadowBlur = 0;
+    // Pass 2: Rich evergreen mid needles
+    drawNeedleLayer(midCss, 2.3, 0.96, 0.02, 0.055);
+    // Pass 3: Sunlit fresh pine top needles
+    drawNeedleLayer(brightNeedleCss, 1.4, 0.84, -0.08, 0.065);
+
+    // Central woody evergreen twig stem
+    ctx.strokeStyle = '#6b4423';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 26);
+    ctx.quadraticCurveTo(tipBend * 0.3, 4, tipBend * 0.9, -18);
+    ctx.stroke();
+
+    // Terminal tip cluster of bright spruce needles at the very apex
+    ctx.strokeStyle = tipCss;
+    ctx.lineWidth = 1.65;
+    for (const dx of [-4.2, 0, 4.2]) {
+      ctx.beginPath();
+      ctx.moveTo(tipBend * 0.85, -17);
+      ctx.lineTo(tipBend + dx, -26 + Math.abs(dx) * 0.4);
+      ctx.stroke();
+    }
 
     ctx.restore();
     return;
@@ -1555,50 +1880,70 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
   }
 
   if (stampId === 'bubbles') {
-    // Iridescent floating soap bubbles bobbing & shimmering
-    const items = [
-      {x: -6, y: 2, r: 13.5, off: 0, rim: '#38bdf8', tint: 'rgba(56, 189, 248, 0.22)'},
-      {x: 13, y: -11, r: 8.5, off: 0.35, rim: '#f472b6', tint: 'rgba(244, 114, 182, 0.24)'},
-      {x: 11, y: 12, r: 6.5, off: 0.68, rim: '#a78bfa', tint: 'rgba(167, 139, 250, 0.24)'},
-    ];
+    // Single realistic translucent blue soap bubble (drifts in random direction & fades out on canvas)
+    const r = 16.5;
+    const sx = 1 + Math.sin(angle * 2) * 0.045;
+    const sy = 1 - Math.sin(angle * 2) * 0.045;
+
     ctx.save();
-    for (const b of items) {
-      const a = angle + b.off * tau;
-      const bx = b.x + Math.sin(a) * 2.8;
-      const by = b.y + Math.cos(a) * 3.5;
-      const sx = 1 + Math.sin(a * 2) * 0.06;
-      const sy = 1 - Math.sin(a * 2) * 0.06;
-
-      ctx.save();
-      ctx.translate(bx, by);
-      ctx.scale(sx, sy);
-      ctx.shadowColor = b.rim;
-      ctx.shadowBlur = 7;
-
-      ctx.fillStyle = b.tint;
-      ctx.beginPath();
-      ctx.arc(0, 0, b.r, 0, tau);
-      ctx.fill();
-
-      ctx.strokeStyle = b.rim;
-      ctx.lineWidth = 2.1;
-      ctx.stroke();
-
-      // Iridescent inner rim arc
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, b.r - 2.3, -Math.PI * 0.82, -Math.PI * 0.35);
-      ctx.stroke();
-
-      // Glossy reflection dot
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-b.r * 0.36, -b.r * 0.36, Math.max(1.4, b.r * 0.18), 0, tau);
-      ctx.fill();
-      ctx.restore();
+    if (forPreview) {
+      // In the library preview card, show the single blue bubble floating gently and fading out cleanly
+      const fadeIn = phase < 0.16 ? phase / 0.16 : 1;
+      const fadeOut = phase > 0.65 ? Math.pow(Math.max(0, (1 - phase) / 0.35), 1.3) : 1;
+      ctx.globalAlpha = fadeIn * fadeOut;
+      ctx.translate(
+        Math.sin(phase * tau) * 4.5 + (phase - 0.5) * 8,
+        10 - phase * 22,
+      );
     }
+
+    ctx.scale(sx, sy);
+
+    // Translucent glass-like blue spherical body (clear center, luminous sky-blue rim)
+    const bodyGrad = ctx.createRadialGradient(-r * 0.28, -r * 0.28, r * 0.1, 0, 0, r);
+    bodyGrad.addColorStop(0, 'rgba(240, 249, 255, 0.08)');
+    bodyGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.14)');
+    bodyGrad.addColorStop(0.84, 'rgba(14, 165, 233, 0.36)');
+    bodyGrad.addColorStop(0.96, 'rgba(125, 211, 252, 0.72)');
+    bodyGrad.addColorStop(1, 'rgba(56, 189, 248, 0.15)');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, tau);
+    ctx.fill();
+
+    // Soft outer blue refraction rim
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.84)';
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 0.8, 0, tau);
+    ctx.stroke();
+
+    // Subtle cool cyan/indigo iridescent lower-right inner sheen
+    ctx.strokeStyle = 'rgba(96, 165, 250, 0.52)';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 3.0, Math.PI * 0.08, Math.PI * 0.52);
+    ctx.stroke();
+
+    // Crisp curved glossy white window highlight on upper-left
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 3.6, -Math.PI * 0.84, -Math.PI * 0.44);
+    ctx.stroke();
+
+    // Soft specular oval & secondary pinpoint glint
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.36, -r * 0.38, 3.6, 2.0, -0.72, 0, tau);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.78)';
+    ctx.beginPath();
+    ctx.arc(r * 0.34, r * 0.38, 1.5, 0, tau);
+    ctx.fill();
+
     ctx.restore();
     return;
   }
@@ -1835,6 +2180,64 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
     return;
   }
 
+  if (stampId === 'stars-night') {
+    // Scattered pinpoint white night stars that occasionally increase their light softly
+    ctx.save();
+    if (forPreview) {
+      // Soft dark night-sky backdrop ONLY inside the picker card so white stars are clearly visible
+      const skyBg = ctx.createRadialGradient(0, 0, 4, 0, 0, 31);
+      skyBg.addColorStop(0, 'rgba(15, 23, 42, 0.92)');
+      skyBg.addColorStop(0.76, 'rgba(15, 23, 42, 0.72)');
+      skyBg.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = skyBg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 31, 0, tau);
+      ctx.fill();
+    }
+    const pts = [
+      {x: -15, y: -11, r: 1.5, off: 0.08},
+      {x: 9, y: -15, r: 1.2, off: 0.42},
+      {x: -2, y: -2, r: 1.8, off: 0.72},
+      {x: 16, y: 4, r: 1.4, off: 0.24},
+      {x: -14, y: 12, r: 1.2, off: 0.58},
+      {x: 4, y: 15, r: 1.5, off: 0.88},
+    ];
+    for (const s of pts) {
+      const wave = 0.5 + 0.5 * Math.sin((phase + s.off) * tau);
+      const twinkle = Math.pow(wave, 14); // calm steady white points, only occasionally and slowly brightening
+      const alpha = 0.55 + twinkle * 0.45;
+      const haloR = s.r * (2.2 + twinkle * 3.4);
+
+      const hg = ctx.createRadialGradient(s.x, s.y, 0.2, s.x, s.y, haloR);
+      hg.addColorStop(0, `rgba(255, 255, 255, ${0.85 * alpha})`);
+      hg.addColorStop(0.45, `rgba(224, 242, 254, ${0.32 * (0.3 + twinkle)})`);
+      hg.addColorStop(1, 'rgba(224, 242, 254, 0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, haloR, 0, tau);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r * (0.92 + twinkle * 0.38), 0, tau);
+      ctx.fill();
+
+      if (twinkle > 0.25) {
+        const arm = s.r * (2.6 + twinkle * 3.2);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${twinkle * 0.72})`;
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(s.x - arm, s.y);
+        ctx.lineTo(s.x + arm, s.y);
+        ctx.moveTo(s.x, s.y - arm);
+        ctx.lineTo(s.x, s.y + arm);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
   // ============================================
   // 4. EXPLOSIONS & FIREWORKS
   // ============================================
@@ -1884,72 +2287,150 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
   }
 
   if (stampId === 'explosion') {
-    // Dramatic fiery comic/neon boom explosion with shockwave & flying embers
-    const p = phase; // 0..1 blast cycle
-    const grow = Math.min(1, p * 1.45);
-    const fadeIn = p < 0.05 ? p / 0.05 : 1;
-    const fadeOut = p < 0.66 ? 1 : Math.max(0, 1 - (p - 0.66) / 0.34);
-    const fade = fadeIn * fadeOut;
+    // Realistic volumetric exploding fireball: ignition flash -> billowing fire & smoke clouds -> sparks -> cooling fade-out
+    const p = phase; // 0..1 explosion lifetime
+    const expand = 1 - Math.pow(1 - Math.min(1, p * 1.55), 2.4); // fast initial blast, decelerates naturally
+    const fadeIn = p < 0.04 ? p / 0.04 : 1;
+    const fadeOut = p > 0.56 ? Math.pow(Math.max(0, (1 - p) / 0.44), 1.35) : 1;
+    const masterAlpha = fadeIn * fadeOut;
+    if (masterAlpha <= 0.01) return;
 
     ctx.save();
-    ctx.globalAlpha = fade;
 
-    // Expanding shockwave ring
-    ctx.save();
-    ctx.globalAlpha = fade * (1 - p * 0.75);
-    ctx.strokeStyle = '#ffea00';
-    ctx.lineWidth = 3.2 * (1 - p * 0.6);
-    ctx.beginPath();
-    ctx.arc(0, 0, 6 + p * 23, 0, tau);
-    ctx.stroke();
-    ctx.restore();
-
-    // Jagged outer fiery blast cloud
-    const spikes = 10;
-    ctx.shadowColor = '#ff3d00';
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    for (let i = 0; i < spikes * 2; i++) {
-      const isTip = i % 2 === 0;
-      const baseR = isTip ? 23 : 12;
-      const r = baseR * (0.45 + grow * 0.65);
-      const a = (i * Math.PI) / spikes + p * 0.35;
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    // 1) Fast expanding golden-white pressure shockwave ring
+    if (p < 0.46) {
+      const sp = p / 0.46;
+      const shockR = 4 + sp * 29;
+      const shockA = Math.pow(1 - sp, 1.5) * 0.75;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 240, 180, ${shockA})`;
+      ctx.lineWidth = 3.2 * (1 - sp * 0.7);
+      ctx.beginPath();
+      ctx.arc(0, 0, shockR, 0, tau);
+      ctx.stroke();
+      ctx.restore();
     }
-    ctx.closePath();
-    ctx.fillStyle = '#ff3d00';
+
+    // 2) Warm ambient radiant blast glow
+    const blastGlowR = 14 + expand * 20;
+    const bg = ctx.createRadialGradient(0, 0, 2, 0, 0, blastGlowR);
+    bg.addColorStop(0, `rgba(255, 210, 80, ${0.58 * masterAlpha * (1 - p * 0.55)})`);
+    bg.addColorStop(0.5, `rgba(235, 72, 0, ${0.34 * masterAlpha})`);
+    bg.addColorStop(1, 'rgba(120, 20, 0, 0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(0, 0, blastGlowR, 0, tau);
     ctx.fill();
 
-    // Golden-orange inner blast
-    ctx.shadowBlur = 4;
-    ctx.beginPath();
-    for (let i = 0; i < spikes * 2; i++) {
-      const isTip = i % 2 === 0;
-      const baseR = isTip ? 16 : 8.5;
-      const r = baseR * (0.45 + grow * 0.6);
-      const a = (i * Math.PI) / spikes - p * 0.25;
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    ctx.fillStyle = '#ffab00';
-    ctx.fill();
+    // 3) Outer billowing dark smoke / soot rim clouds (appear as fireball cools & rises slightly)
+    const coolK = Math.max(0, Math.min(1, (p - 0.24) / 0.55));
+    const smokePuffs = [
+      {ang: 0.2, d: 17, r: 10.5},
+      {ang: 1.15, d: 15, r: 9.8},
+      {ang: 2.05, d: 18, r: 11.2},
+      {ang: 3.1, d: 16, r: 10.2},
+      {ang: 4.15, d: 17.5, r: 11.0},
+      {ang: 5.2, d: 16.5, r: 10.0},
+    ];
+    for (const sp of smokePuffs) {
+      const dist = sp.d * (0.28 + expand * 0.85);
+      const cx = Math.cos(sp.ang) * dist;
+      const cy = Math.sin(sp.ang) * dist - p * 4.5;
+      const rad = sp.r * (0.55 + expand * 0.65);
 
-    // Blinding white-yellow center core
-    ctx.shadowBlur = 0;
-    drawGlowDot(ctx, 0, 0, Math.max(2, (1 - p * 0.55) * 9.5), '#fff59d', '#ffffff');
-
-    // Flying embers shooting outward
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * tau + 0.4;
-      const dist = 8 + p * 21;
-      drawGlowDot(ctx, Math.cos(a) * dist, Math.sin(a) * dist, 2.6 * fade, '#ffea00', '#ffffff');
+      // Inner side lit fiery-orange by core, outer rim smoky charcoal-red
+      const litX = cx * 0.55;
+      const litY = cy * 0.55;
+      const g = ctx.createRadialGradient(litX, litY, rad * 0.12, cx, cy, rad);
+      const fireMix = Math.max(0, 1 - coolK * 1.15);
+      g.addColorStop(
+        0,
+        `rgba(${Math.round(75 + 180 * fireMix)}, ${Math.round(52 + 88 * fireMix)}, ${Math.round(45 - 35 * fireMix)}, ${0.72 * masterAlpha})`,
+      );
+      g.addColorStop(
+        0.55,
+        `rgba(${Math.round(58 + 135 * fireMix)}, ${Math.round(44 + 10 * fireMix)}, ${Math.round(42 - 30 * fireMix)}, ${0.55 * masterAlpha})`,
+      );
+      g.addColorStop(1, 'rgba(38, 30, 28, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, tau);
+      ctx.fill();
     }
+
+    // 4) Volumetric roaring fiery-orange & molten-gold plasma billows
+    const firePuffs = [
+      {ang: 0.65, d: 11.5, r: 11.5},
+      {ang: 1.72, d: 10.5, r: 10.8},
+      {ang: 2.75, d: 12.2, r: 11.2},
+      {ang: 3.75, d: 11.0, r: 10.6},
+      {ang: 4.8, d: 12.0, r: 11.4},
+      {ang: 5.8, d: 10.2, r: 10.4},
+      {ang: 0.0, d: 0.0, r: 13.5},
+    ];
+    const fireFade = Math.max(0, 1 - Math.max(0, (p - 0.34) / 0.58));
+    if (fireFade > 0.02) {
+      for (const fp of firePuffs) {
+        const dist = fp.d * (0.2 + expand * 0.88);
+        const cx = Math.cos(fp.ang) * dist;
+        const cy = Math.sin(fp.ang) * dist - p * 3.0;
+        const rad = fp.r * (0.48 + expand * 0.68);
+        const g = ctx.createRadialGradient(cx * 0.6, cy * 0.6, rad * 0.08, cx, cy, rad);
+        g.addColorStop(0, `rgba(255, 252, 210, ${0.9 * fireFade * masterAlpha})`);
+        g.addColorStop(0.38, `rgba(255, 178, 22, ${0.84 * fireFade * masterAlpha})`);
+        g.addColorStop(0.72, `rgba(232, 54, 0, ${0.58 * fireFade * masterAlpha})`);
+        g.addColorStop(1, 'rgba(160, 18, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, tau);
+        ctx.fill();
+      }
+    }
+
+    // 5) Blinding white-hot detonation core flash (intense early, shrinks as blast expands)
+    if (p < 0.48) {
+      const coreK = 1 - p / 0.48;
+      const coreR = 5 + Math.sin(Math.min(1, p * 6) * Math.PI * 0.5) * 11 * coreK;
+      const cg = ctx.createRadialGradient(0, 0, 0.5, 0, 0, coreR);
+      cg.addColorStop(0, `rgba(255, 255, 255, ${0.98 * coreK})`);
+      cg.addColorStop(0.45, `rgba(255, 246, 175, ${0.82 * coreK})`);
+      cg.addColorStop(1, 'rgba(255, 180, 30, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR, 0, tau);
+      ctx.fill();
+    }
+
+    // 6) Incandescent flying sparks & fiery debris streaks with gentle gravity sag
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * tau + (i % 2 === 0 ? 0.18 : -0.14);
+      const speed = 18 + (i % 3) * 5.5;
+      const sparkP = Math.min(1, p * 1.15);
+      const dist = 3 + sparkP * speed;
+      const prevDist = Math.max(0, dist - 5.2 * (1 - sparkP * 0.5));
+      const grav = sparkP * sparkP * 6.5;
+      const prevGrav = Math.max(0, sparkP - 0.12) ** 2 * 6.5;
+      const sx = Math.cos(a) * dist;
+      const sy = Math.sin(a) * dist + grav;
+      const px0 = Math.cos(a) * prevDist;
+      const py0 = Math.sin(a) * prevDist + prevGrav;
+      const sa = Math.max(0, (1 - sparkP) * 0.92);
+      if (sa <= 0.04) continue;
+
+      ctx.strokeStyle = `rgba(255, 210, 90, ${sa})`;
+      ctx.lineWidth = 1.6 * (1 - sparkP * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(px0, py0);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(255, 255, 230, ${sa})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.25 * (1 - sparkP * 0.4), 0, tau);
+      ctx.fill();
+    }
+
     ctx.restore();
     return;
   }
@@ -2236,6 +2717,420 @@ function renderStampFrame(ctx, stampId, colorHex, phase) {
     return;
   }
 
+  // ============================================
+  // 6. SPINNING 3D PLANETS (SUN, MOON, SATURN, EARTH)
+  // ============================================
+  if (stampId === 'planet-sun') {
+    // Slowly spinning blazing 3D Sun with rotating photosphere swirls & glowing corona rays
+    const R = 19.5;
+    const spin = phase * tau;
+    ctx.save();
+
+    // Soft radiant solar corona glow
+    const corona = ctx.createRadialGradient(0, 0, R * 0.7, 0, 0, 33.5);
+    corona.addColorStop(0, 'rgba(255, 224, 102, 0.75)');
+    corona.addColorStop(0.55, 'rgba(255, 145, 0, 0.36)');
+    corona.addColorStop(0.84, 'rgba(255, 90, 0, 0.12)');
+    corona.addColorStop(1, 'rgba(255, 70, 0, 0)');
+    ctx.fillStyle = corona;
+    ctx.beginPath();
+    ctx.arc(0, 0, 33.5, 0, tau);
+    ctx.fill();
+
+    // Gently rotating undulating solar flares / corona rays around the limb
+    ctx.save();
+    ctx.rotate(spin * 0.5);
+    const rayCount = 14;
+    for (let i = 0; i < rayCount; i++) {
+      const a = (i / rayCount) * tau;
+      const shimmer = 0.5 + 0.5 * Math.sin(angle * 2 + i * 1.9);
+      const len = R + 5.5 + (i % 2 === 0 ? 5.2 : 2.6) + shimmer * 2.4;
+      const w = i % 2 === 0 ? 0.16 : 0.11;
+      const rg = ctx.createRadialGradient(0, 0, R - 1, 0, 0, len);
+      rg.addColorStop(0, 'rgba(255, 214, 0, 0.82)');
+      rg.addColorStop(0.6, 'rgba(255, 120, 0, 0.42)');
+      rg.addColorStop(1, 'rgba(255, 80, 0, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a - w) * (R - 1), Math.sin(a - w) * (R - 1));
+      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      ctx.lineTo(Math.cos(a + w) * (R - 1), Math.sin(a + w) * (R - 1));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Blazing 3D solar sphere body
+    const sunGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, R);
+    sunGrad.addColorStop(0, '#fffef0');
+    sunGrad.addColorStop(0.38, '#fde047');
+    sunGrad.addColorStop(0.78, '#f97316');
+    sunGrad.addColorStop(1, '#c2410c');
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, tau);
+    ctx.fill();
+
+    // Clipped 3D rotating convective photosphere spots & plasma bands
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, R - 0.3, 0, tau);
+    ctx.clip();
+
+    const sunFeatures = [
+      {lon0: 0.2, lat: -0.35, r: 5.2, col: 'rgba(255, 251, 220, 0.55)'},
+      {lon0: 1.45, lat: 0.28, r: 4.6, col: 'rgba(234, 88, 12, 0.44)'},
+      {lon0: 2.6, lat: -0.12, r: 6.0, col: 'rgba(254, 240, 138, 0.48)'},
+      {lon0: 3.7, lat: 0.42, r: 4.4, col: 'rgba(220, 62, 10, 0.4)'},
+      {lon0: 4.8, lat: -0.45, r: 4.8, col: 'rgba(255, 237, 160, 0.5)'},
+      {lon0: 5.5, lat: 0.08, r: 5.5, col: 'rgba(249, 115, 22, 0.38)'},
+    ];
+    for (const f of sunFeatures) {
+      const lon = f.lon0 + spin;
+      const depth = Math.cos(lon);
+      if (depth <= 0.02) continue;
+      const latR = Math.cos(f.lat) * R;
+      const sx = Math.sin(lon) * latR;
+      const sy = Math.sin(f.lat) * R;
+      const rx = Math.max(0.8, f.r * depth);
+      ctx.save();
+      ctx.globalAlpha = Math.pow(depth, 0.65);
+      ctx.fillStyle = f.col;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, rx, f.r * 0.85, 0, 0, tau);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Glowing limb-darkening rim for spherical 3D volume
+    const limb = ctx.createRadialGradient(0, 0, R * 0.65, 0, 0, R);
+    limb.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    limb.addColorStop(1, 'rgba(194, 65, 12, 0.42)');
+    ctx.fillStyle = limb;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, tau);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'planet-moon') {
+    // Slowly spinning 3D realistic cratered Moon with lunar maria & terminator shadow
+    const R = 22.5;
+    const spin = phase * tau;
+    ctx.save();
+
+    // Soft silver-blue moonlight halo
+    const aura = ctx.createRadialGradient(0, 0, R * 0.8, 0, 0, 32);
+    aura.addColorStop(0, 'rgba(226, 232, 240, 0.34)');
+    aura.addColorStop(0.65, 'rgba(148, 163, 184, 0.12)');
+    aura.addColorStop(1, 'rgba(148, 163, 184, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 32, 0, tau);
+    ctx.fill();
+
+    // Base 3D moon sphere
+    const baseGrad = ctx.createRadialGradient(-7, -7, 3, 0, 0, R);
+    baseGrad.addColorStop(0, '#f8fafc');
+    baseGrad.addColorStop(0.55, '#cbd5e1');
+    baseGrad.addColorStop(0.88, '#94a3b8');
+    baseGrad.addColorStop(1, '#475569');
+    ctx.fillStyle = baseGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, tau);
+    ctx.fill();
+
+    // Clipped rotating lunar maria (dark seas) & 3D shaded craters
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, R - 0.3, 0, tau);
+    ctx.clip();
+
+    const maria = [
+      {lon0: 0.4, lat: -0.25, rx: 8.5, ry: 6.2},
+      {lon0: 1.7, lat: 0.18, rx: 7.2, ry: 5.4},
+      {lon0: 3.1, lat: -0.1, rx: 9.2, ry: 6.8},
+      {lon0: 4.6, lat: 0.32, rx: 6.8, ry: 5.0},
+    ];
+    for (const m of maria) {
+      const lon = m.lon0 + spin;
+      const depth = Math.cos(lon);
+      if (depth <= 0.02) continue;
+      const cx = Math.sin(lon) * Math.cos(m.lat) * R;
+      const cy = Math.sin(m.lat) * R;
+      ctx.save();
+      ctx.globalAlpha = 0.28 * Math.pow(depth, 0.7);
+      ctx.fillStyle = '#475569';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(1, m.rx * depth), m.ry, 0.2, 0, tau);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const craters = [
+      {lon0: 0.0, lat: 0.14, r: 4.6},
+      {lon0: 0.95, lat: -0.44, r: 3.4},
+      {lon0: 1.55, lat: 0.45, r: 3.8},
+      {lon0: 2.35, lat: -0.18, r: 5.0},
+      {lon0: 3.45, lat: 0.26, r: 3.5},
+      {lon0: 4.2, lat: -0.36, r: 4.2},
+      {lon0: 5.15, lat: 0.06, r: 3.6},
+      {lon0: 5.75, lat: -0.22, r: 2.6},
+    ];
+    for (const c of craters) {
+      const lon = c.lon0 + spin;
+      const depth = Math.cos(lon);
+      if (depth <= 0.06) continue;
+      const vis = Math.pow(depth, 0.75);
+      const cx = Math.sin(lon) * Math.cos(c.lat) * R;
+      const cy = Math.sin(c.lat) * R;
+      const rx = Math.max(0.7, c.r * depth);
+
+      // Shaded crater bowl
+      ctx.save();
+      ctx.globalAlpha = 0.48 * vis;
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, c.r, 0, 0, tau);
+      ctx.fill();
+
+      // Sunlit lower-right crater rim & shadowed upper-left inner edge
+      ctx.globalAlpha = 0.65 * vis;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(cx + 0.5 * depth, cy + 0.5, rx * 0.92, c.r * 0.92, 0, -0.2, Math.PI * 0.85);
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.52 * vis;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(cx - 0.4 * depth, cy - 0.4, rx * 0.88, c.r * 0.88, 0, Math.PI * 0.9, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3D lunar terminator shadow on right edge
+    const term = ctx.createRadialGradient(-8, -6, R * 0.42, 2, 2, R * 1.06);
+    term.addColorStop(0, 'rgba(255, 255, 255, 0.06)');
+    term.addColorStop(0.62, 'rgba(15, 23, 42, 0)');
+    term.addColorStop(1, 'rgba(15, 23, 42, 0.58)');
+    ctx.fillStyle = term;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, tau);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'planet-saturn') {
+    // Slowly spinning 3D Saturn with tilted translucent multi-band icy ring & Cassini division
+    const rx = 16.5;
+    const ry = 14.8; // Saturn is naturally slightly oblate!
+    const spin = phase * tau;
+    const tilt = -0.36;
+
+    const drawRingHalf = (isFront) => {
+      const aStart = isFront ? 0 : Math.PI;
+      const aEnd = isFront ? Math.PI : tau;
+      const bands = [
+        {rX: 32.5, rY: 10.6, w: 3.1, col: 'rgba(217, 185, 130, 0.62)'},
+        {rX: 29.2, rY: 9.5, w: 1.0, col: 'rgba(65, 48, 30, 0.55)'}, // Cassini division!
+        {rX: 25.8, rY: 8.4, w: 4.2, col: 'rgba(253, 236, 188, 0.82)'},
+        {rX: 21.4, rY: 7.0, w: 2.3, col: 'rgba(202, 165, 112, 0.44)'},
+      ];
+      for (const b of bands) {
+        ctx.strokeStyle = b.col;
+        ctx.lineWidth = b.w;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, b.rX, b.rY, 0, aStart, aEnd);
+        ctx.stroke();
+      }
+    };
+
+    ctx.save();
+    ctx.rotate(tilt);
+
+    // 1) Back half of Saturn's tilted rings (behind the planet!)
+    drawRingHalf(false);
+
+    // Subtle planet shadow cast onto the back-right portion of the ring
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.36)';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 8.5, 0, Math.PI * 1.56, Math.PI * 1.88);
+    ctx.stroke();
+
+    // 2) 3D Saturn banded gas giant sphere
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, tau);
+    ctx.clip();
+
+    const bodyG = ctx.createLinearGradient(0, -ry, 0, ry);
+    bodyG.addColorStop(0, '#a16207');
+    bodyG.addColorStop(0.18, '#eab308');
+    bodyG.addColorStop(0.36, '#fef08a');
+    bodyG.addColorStop(0.52, '#f59e0b');
+    bodyG.addColorStop(0.68, '#fde68a');
+    bodyG.addColorStop(0.84, '#ca8a04');
+    bodyG.addColorStop(1, '#713f12');
+    ctx.fillStyle = bodyG;
+    ctx.fillRect(-rx, -ry, rx * 2, ry * 2);
+
+    // Subtle rotating atmospheric storm ovals & cloud streaks moving across Saturn's bands
+    const storms = [
+      {lon0: 0.3, y: -3.2, w: 6.2, h: 1.9, col: 'rgba(255, 251, 235, 0.56)'},
+      {lon0: 2.1, y: 2.6, w: 5.5, h: 2.1, col: 'rgba(180, 83, 9, 0.42)'},
+      {lon0: 3.8, y: -5.8, w: 4.8, h: 1.6, col: 'rgba(254, 249, 195, 0.48)'},
+      {lon0: 5.2, y: 5.2, w: 5.2, h: 1.7, col: 'rgba(161, 98, 7, 0.42)'},
+    ];
+    for (const st of storms) {
+      const lon = st.lon0 + spin;
+      const depth = Math.cos(lon);
+      if (depth <= 0.04) continue;
+      const sx = Math.sin(lon) * rx * 0.92;
+      ctx.save();
+      ctx.globalAlpha = Math.pow(depth, 0.7);
+      ctx.fillStyle = st.col;
+      ctx.beginPath();
+      ctx.ellipse(sx, st.y, Math.max(0.8, st.w * depth), st.h, 0, 0, tau);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3D spherical terminator shading
+    const shade = ctx.createRadialGradient(-5.5, -5, 2, 1.5, 1.5, rx * 1.12);
+    shade.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+    shade.addColorStop(0.58, 'rgba(0, 0, 0, 0)');
+    shade.addColorStop(1, 'rgba(28, 16, 4, 0.56)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(-rx, -ry, rx * 2, ry * 2);
+    ctx.restore();
+
+    // 3) Front half of Saturn's rings sweeping cleanly in front of the planet!
+    drawRingHalf(true);
+
+    // Subtle orbiting icy sparkle glinting along the front ring
+    const glintLon = spin;
+    if (Math.sin(glintLon) > 0.08) {
+      const gx = Math.cos(glintLon) * 26.2;
+      const gy = Math.sin(glintLon) * 8.5;
+      ctx.save();
+      ctx.globalAlpha = Math.sin(glintLon) * 0.85;
+      drawGlowDot(ctx, gx, gy, 2.0, '#fef9c3', '#ffffff');
+      ctx.restore();
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  if (stampId === 'planet-earth') {
+    // Slowly spinning 3D Earth with ocean, rotating green continents, polar ice & drifting white clouds
+    const R = 22;
+    const spin = phase * tau;
+    ctx.save();
+
+    // Atmospheric pale cyan rim glow
+    const atmo = ctx.createRadialGradient(0, 0, R * 0.8, 0, 0, 30);
+    atmo.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
+    atmo.addColorStop(0.65, 'rgba(14, 165, 233, 0.16)');
+    atmo.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.fillStyle = atmo;
+    ctx.beginPath();
+    ctx.arc(0, 0, 30, 0, tau);
+    ctx.fill();
+
+    // Deep blue ocean sphere
+    const oceanG = ctx.createRadialGradient(-7, -7, 2, 0, 0, R);
+    oceanG.addColorStop(0, '#38bdf8');
+    oceanG.addColorStop(0.55, '#0284c7');
+    oceanG.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = oceanG;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, tau);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, R - 0.3, 0, tau);
+    ctx.clip();
+
+    // Rotating 3D foreshortened continents (emerald & warm savanna tones)
+    const lands = [
+      {lon0: 0.2, lat: -0.25, rx: 8.8, ry: 7.4, col: '#22c55e'},
+      {lon0: 0.65, lat: 0.28, rx: 6.4, ry: 6.2, col: '#16a34a'},
+      {lon0: 2.1, lat: -0.18, rx: 10.5, ry: 6.8, col: '#22c55e'},
+      {lon0: 2.55, lat: 0.12, rx: 5.5, ry: 4.5, col: '#ca8a04'},
+      {lon0: 4.2, lat: -0.3, rx: 7.8, ry: 5.8, col: '#16a34a'},
+      {lon0: 4.9, lat: 0.35, rx: 5.8, ry: 4.4, col: '#22c55e'},
+    ];
+    for (const l of lands) {
+      const lon = l.lon0 + spin;
+      const depth = Math.cos(lon);
+      if (depth <= 0.02) continue;
+      const cx = Math.sin(lon) * Math.cos(l.lat) * R;
+      const cy = Math.sin(l.lat) * R;
+      ctx.save();
+      ctx.globalAlpha = 0.92 * Math.pow(depth, 0.55);
+      ctx.fillStyle = l.col;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(1, l.rx * depth), l.ry, 0.25, 0, tau);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Polar ice caps
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+    ctx.beginPath();
+    ctx.ellipse(0, -R + 1.5, 11, 3.8, 0, 0, tau);
+    ctx.ellipse(0, R - 1.5, 9.5, 3.4, 0, 0, tau);
+    ctx.fill();
+
+    // Gently drifting translucent white cloud wisps (rotate slightly differently for depth!)
+    const clouds = [
+      {lon0: 0.8, lat: -0.42, rx: 9.5, ry: 2.6},
+      {lon0: 2.4, lat: 0.08, rx: 11.0, ry: 2.8},
+      {lon0: 4.1, lat: 0.42, rx: 8.5, ry: 2.4},
+      {lon0: 5.4, lat: -0.14, rx: 10.0, ry: 2.6},
+    ];
+    for (const cl of clouds) {
+      const lon = cl.lon0 + spin;
+      const depth = Math.cos(lon);
+      if (depth <= 0.04) continue;
+      const cx = Math.sin(lon) * Math.cos(cl.lat) * R;
+      const cy = Math.sin(cl.lat) * R;
+      ctx.save();
+      ctx.globalAlpha = 0.62 * Math.pow(depth, 0.7);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(1, cl.rx * depth), cl.ry, -0.1, 0, tau);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3D planetary terminator shadow & subtle sunlit ocean sheen
+    const shade = ctx.createRadialGradient(-7, -6, R * 0.38, 2, 2, R * 1.08);
+    shade.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    shade.addColorStop(0.58, 'rgba(15, 23, 42, 0)');
+    shade.addColorStop(1, 'rgba(15, 23, 42, 0.56)');
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, tau);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
   // 'fireflies': Glowing core with orbiting luminous firefly orbs
   ctx.save();
   ctx.shadowColor = mainCss;
@@ -2317,9 +3212,154 @@ export function getStampSpriteSheet(stampId, userColor) {
   return sheet;
 }
 
+// Cached 32x32 soft white pinpoint-star glow sprite for 60fps starry-night rendering
+let starPointSpriteCanvas = null;
+function getStarPointSprite() {
+  if (starPointSpriteCanvas) return starPointSpriteCanvas;
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const sctx = c.getContext('2d');
+  const g = sctx.createRadialGradient(16, 16, 0.5, 16, 16, 15);
+  g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  g.addColorStop(0.22, 'rgba(255, 255, 255, 0.85)');
+  g.addColorStop(0.5, 'rgba(224, 242, 254, 0.28)');
+  g.addColorStop(1, 'rgba(224, 242, 254, 0)');
+  sctx.fillStyle = g;
+  sctx.fillRect(0, 0, 32, 32);
+  starPointSpriteCanvas = c;
+  return c;
+}
+
+/**
+ * Samples a smooth Catmull-Rom branch spine with cumulative arc lengths `s`
+ * from flat `[x0, y0, x1, y1, ...]` dragged trail points.
+ */
+function buildSmoothBranchSpine(points) {
+  const raw = [];
+  for (let i = 0; i < points.length; i += 2) {
+    const x = points[i];
+    const y = points[i + 1];
+    if (
+      raw.length === 0 ||
+      Math.hypot(x - raw[raw.length - 1].x, y - raw[raw.length - 1].y) > 0.75
+    ) {
+      raw.push({x, y});
+    }
+  }
+  if (raw.length < 2) return [];
+
+  const out = [];
+  let totalS = 0;
+  const pushPt = (x, y) => {
+    if (out.length > 0) {
+      const prev = out[out.length - 1];
+      const d = Math.hypot(x - prev.x, y - prev.y);
+      if (d < 0.25) return;
+      totalS += d;
+    }
+    out.push({x, y, s: totalS});
+  };
+
+  pushPt(raw[0].x, raw[0].y);
+  const subs = 6;
+  for (let i = 0; i < raw.length - 1; i++) {
+    const p0 = raw[Math.max(0, i - 1)];
+    const p1 = raw[i];
+    const p2 = raw[i + 1];
+    const p3 = raw[Math.min(raw.length - 1, i + 2)];
+    for (let k = 1; k <= subs; k++) {
+      const t = k / subs;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x =
+        0.5 *
+        (2 * p1.x +
+          (-p0.x + p2.x) * t +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+      const y =
+        0.5 *
+        (2 * p1.y +
+          (-p0.y + p2.y) * t +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+      pushPt(x, y);
+    }
+  }
+  return out;
+}
+
+/**
+ * Draws a realistic tapered woody tree branch along `spine` (thick bark at base -> slender growing twig at tip)
+ * with bark shadow, warm wood grain core, and subtle sunlit upper-edge highlight.
+ */
+function drawOrganicWoodBranch(ctx, spine, totalLen, baseW, tipW, isPine) {
+  if (!spine || spine.length < 2 || totalLen <= 0.5) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const outerBark = isPine ? '#361f10' : '#3d2412';
+  const midWood = isPine ? '#683f22' : '#734828';
+  const lightBark = isPine ? 'rgba(156, 108, 66, 0.48)' : 'rgba(176, 128, 82, 0.52)';
+
+  // Pass 1: Tapered dark-bark body
+  for (let i = 0; i < spine.length - 1; i++) {
+    const a = spine[i];
+    const b = spine[i + 1];
+    const frac = (a.s + b.s) * 0.5 / totalLen;
+    const w = baseW + (tipW - baseW) * Math.pow(frac, 0.85);
+    ctx.strokeStyle = outerBark;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+
+  // Pass 2: Warm inner bark & wood tone
+  for (let i = 0; i < spine.length - 1; i++) {
+    const a = spine[i];
+    const b = spine[i + 1];
+    const frac = (a.s + b.s) * 0.5 / totalLen;
+    const w = (baseW + (tipW - baseW) * Math.pow(frac, 0.85)) * 0.66;
+    if (w < 0.8) continue;
+    ctx.strokeStyle = midWood;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+
+  // Pass 3: Sunlit upper bark ridge highlight
+  for (let i = 0; i < spine.length - 1; i++) {
+    const a = spine[i];
+    const b = spine[i + 1];
+    const frac = (a.s + b.s) * 0.5 / totalLen;
+    const w = (baseW + (tipW - baseW) * Math.pow(frac, 0.85)) * 0.24;
+    if (w < 0.55) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const d = Math.hypot(dx, dy) || 1;
+    // Slight normal offset toward upper-left sunlight
+    const nx = (-dy / d) * w * 0.85;
+    const ny = (dx / d) * w * 0.85;
+    ctx.strokeStyle = lightBark;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(a.x + nx, a.y + ny);
+    ctx.lineTo(b.x + nx, b.y + ny);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 /**
  * Ultra-fast renderer for an entire animated stamp trail onto a Canvas2D context.
- * Uses only GPU-accelerated drawImage calls from the cached 2D 180-frame sprite atlas.
+ * Uses GPU-accelerated drawImage calls from the cached 2D 180-frame sprite atlas.
  */
 export function drawAnimatedStampTrail(
   ctx,
@@ -2336,11 +3376,83 @@ export function drawAnimatedStampTrail(
   },
 ) {
   if (!points || points.length < 2) return;
-  const sheet = getStampSpriteSheet(stampId, color);
   const meta = getAnimatedStampMeta(stampId);
   const drawSize = Math.max(16, Math.min(240, Number(size) || 56));
   const half = drawSize / 2;
   const isStaticPaused = frameIndex < 0;
+  const numSeed = Number.isFinite(Number(seed)) ? Math.floor(Number(seed)) : 1;
+  const ox = Number.isFinite(Number(originX)) ? Number(originX) : 0;
+  const oy = Number.isFinite(Number(originY)) ? Number(originY) : 0;
+
+  if (meta.starryField) {
+    // Randomly placed tiny white pinpoint stars that occasionally increase their light softly!
+    const starSprite = getStarPointSprite();
+    const tau = Math.PI * 2;
+    const tFrames = isStaticPaused ? 18 : Number(frameIndex) || 0;
+    const starsPerStamp = 6;
+    const spreadR = drawSize * 0.62;
+    const baseScale = Math.max(0.75, Math.min(1.65, drawSize / 56));
+
+    ctx.save();
+    for (let i = 0; i < points.length; i += 2) {
+      const px = points[i];
+      const py = points[i + 1];
+      const qx = Math.round((px + ox) * 2);
+      const qy = Math.round((py + oy) * 2);
+
+      for (let k = 0; k < starsPerStamp; k++) {
+        const h1 = hashStampPoint(numSeed ^ Math.imul(k + 1, 2654435761), qx, qy);
+        const h2 = hashStampPoint(h1, qy + k * 31, qx - k * 17);
+        const ang = ((h1 & 0xffff) / 65536) * tau;
+        const rad = Math.sqrt(((h1 >>> 16) & 0xffff) / 65536) * spreadR;
+        const sx = px + Math.cos(ang) * rad;
+        const sy = py + Math.sin(ang) * rad;
+
+        const baseDotR = (0.95 + ((h2 & 0xff) / 255) * 1.15) * baseScale;
+        const phaseOff = ((h2 >>> 8) & 0xfff) / 4096;
+        // Very slow, calm asynchronous twinkle cadence (~13s to ~33s per star) so blinks are rare and gentle
+        const cycleFrames = STAMP_FRAME_COUNT * (4.5 + (((h2 >>> 20) & 0xf) / 15) * 6.5);
+        const wave = 0.5 + 0.5 * Math.sin(((tFrames / cycleFrames) + phaseOff) * tau);
+        const twinkle = Math.pow(wave, 16); // calm steady starlight most of the time, occasionally swells softly!
+
+        const alpha = 0.54 + twinkle * 0.46;
+        const glowSize = baseDotR * (3.6 + twinkle * 4.8);
+
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(
+          starSprite,
+          sx - glowSize / 2,
+          sy - glowSize / 2,
+          glowSize,
+          glowSize,
+        );
+
+        // Crisp pure-white pinpoint star core
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx, sy, baseDotR * (0.72 + twinkle * 0.38), 0, tau);
+        ctx.fill();
+
+        // Subtle delicate 4-point starlight cross-glint ONLY when the star occasionally brightens
+        if (twinkle > 0.28) {
+          const arm = baseDotR * (2.4 + twinkle * 3.0);
+          ctx.globalAlpha = twinkle * 0.72;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(0.7, baseScale * 0.75);
+          ctx.beginPath();
+          ctx.moveTo(sx - arm, sy);
+          ctx.lineTo(sx + arm, sy);
+          ctx.moveTo(sx, sy - arm);
+          ctx.lineTo(sx, sy + arm);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  const sheet = getStampSpriteSheet(stampId, color);
 
   if (stampId === 'lightning' && !isStaticPaused) {
     // Realistic intermittent storm rhythm: mostly calm/empty sky, then sudden blue-white double-strike!
@@ -2373,10 +3485,221 @@ export function drawAnimatedStampTrail(
     ? 0
     : ((Math.floor(frameIndex) % STAMP_FRAME_COUNT) + STAMP_FRAME_COUNT) % STAMP_FRAME_COUNT;
 
-  if (meta.randomRotation) {
-    const numSeed = Number.isFinite(Number(seed)) ? Math.floor(Number(seed)) : 1;
-    const ox = Number.isFinite(Number(originX)) ? Number(originX) : 0;
-    const oy = Number.isFinite(Number(originY)) ? Number(originY) : 0;
+  if (meta.randomBubbleDrift) {
+    // Single blue bubble per stamp drifting in a deterministic random direction with gentle wobble & smooth fade-out
+    const tau = Math.PI * 2;
+    for (let i = 0, idx = 0; i < points.length; i += 2, idx++) {
+      const x = points[i];
+      const y = points[i + 1];
+      const h = hashStampPoint(numSeed, Math.round((x + ox) * 2), Math.round((y + oy) * 2));
+      const dir = ((h & 0xffff) / 65536) * tau;
+      const phaseOff = ((h >>> 16) & 0xff) / 256;
+      const scaleJitter = 0.78 + (((h >>> 24) & 0x3f) / 63) * 0.42;
+      const driftMult = 0.55 + (((h >>> 30) & 0x3) / 3) * 0.55;
+
+      const p = isStaticPaused ? 0.35 : ((baseFrame / STAMP_FRAME_COUNT) + phaseOff) % 1;
+      const fadeIn = p < 0.14 ? p / 0.14 : 1;
+      const fadeOut = p > 0.6 ? Math.pow(Math.max(0, (1 - p) / 0.4), 1.35) : 1;
+      const alpha = fadeIn * fadeOut;
+      if (alpha <= 0.01) continue;
+
+      const travel = p * drawSize * driftMult;
+      const wobble = Math.sin(p * Math.PI * 3 + phaseOff * tau) * (drawSize * 0.1);
+      const bx = x + Math.cos(dir) * travel - Math.sin(dir) * wobble;
+      const by = y + Math.sin(dir) * travel + Math.cos(dir) * wobble;
+
+      const fi = isStaticPaused ? 0 : (baseFrame + Math.floor(phaseOff * STAMP_FRAME_COUNT)) % STAMP_FRAME_COUNT;
+      const sx = (fi % STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
+      const sy = Math.floor(fi / STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
+      const dSize = drawSize * scaleJitter;
+      const dHalf = dSize / 2;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(
+        sheet,
+        sx,
+        sy,
+        STAMP_FRAME_SIZE,
+        STAMP_FRAME_SIZE,
+        bx - dHalf,
+        by - dHalf,
+        dSize,
+        dSize,
+      );
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (meta.followDirection || meta.randomRotation) {
+    const hasDragDirection = meta.followDirection && points.length >= 4;
+
+    if (hasDragDirection) {
+      // Connected realistic woody tree branch along dragged path with animated leaves/spruce boughs sprouting organically!
+      const isPine = stampId === 'leaf-pine';
+      const spine = buildSmoothBranchSpine(points);
+      const totalLen = spine.length > 0 ? spine[spine.length - 1].s : 0;
+
+      if (spine.length >= 2 && totalLen > 2) {
+        const baseW = Math.max(3.2, drawSize * (isPine ? 0.16 : 0.135));
+        const tipW = Math.max(1.8, drawSize * 0.036);
+
+        // Helper to sample position & tangent angle at arc-length `targetS` along the smooth spine
+        const sampleSpineAt = (targetS) => {
+          const clamped = Math.max(0, Math.min(totalLen, targetS));
+          let lo = 0;
+          let hi = spine.length - 1;
+          while (lo < hi - 1) {
+            const mid = (lo + hi) >> 1;
+            if (spine[mid].s <= clamped) lo = mid;
+            else hi = mid;
+          }
+          const a = spine[lo];
+          const b = spine[hi];
+          const span = Math.max(0.0001, b.s - a.s);
+          const u = (clamped - a.s) / span;
+          const x = a.x + (b.x - a.x) * u;
+          const y = a.y + (b.y - a.y) * u;
+          const ang = Math.atan2(b.y - a.y, b.x - a.x);
+          return {x, y, ang, t: totalLen > 0 ? clamped / totalLen : 0};
+        };
+
+        const blitLeaf = (cx, cy, rot, scaleMul, phaseOff) => {
+          const fi = isStaticPaused ? 0 : (baseFrame + phaseOff) % STAMP_FRAME_COUNT;
+          const sx = (fi % STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
+          const sy = Math.floor(fi / STAMP_ATLAS_COLS) * STAMP_FRAME_SIZE;
+          const dSize = drawSize * scaleMul;
+          const dHalf = dSize / 2;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(rot);
+          ctx.drawImage(
+            sheet,
+            sx,
+            sy,
+            STAMP_FRAME_SIZE,
+            STAMP_FRAME_SIZE,
+            -dHalf,
+            -dHalf,
+            dSize,
+            dSize,
+          );
+          ctx.restore();
+        };
+
+        if (isPine) {
+          // Christmas Tree Branch:
+          // 1) Back layer of fuller evergreen shoots fanning off both sides of the bough
+          const spacing = Math.max(10, drawSize * 0.36);
+          const count = Math.max(2, Math.floor(totalLen / spacing));
+          for (let k = 0; k <= count; k++) {
+            const frac = k / count;
+            if (frac > 0.96) continue;
+            const pt = sampleSpineAt(frac * totalLen);
+            const h = hashStampPoint(numSeed ^ Math.imul(k + 3, 73856093), Math.round((pt.x + ox) * 2), Math.round((pt.y + oy) * 2));
+            const taper = 1.06 - frac * 0.32;
+
+            for (const side of [-1, 1]) {
+              const jitter = (((h >>> (side > 0 ? 4 : 12)) & 0xff) / 255 - 0.5) * 0.22;
+              const branchOutAng = pt.ang + side * (0.64 + jitter);
+              const leafRot = branchOutAng + Math.PI / 2;
+              const stemAttachDist = drawSize * taper * 0.22;
+              const lx = pt.x + Math.cos(branchOutAng) * stemAttachDist;
+              const ly = pt.y + Math.sin(branchOutAng) * stemAttachDist;
+              const pOff = ((h >>> (side > 0 ? 20 : 24)) + k * 19) % STAMP_FRAME_COUNT;
+              blitLeaf(lx, ly, leafRot, taper * 0.94, pOff);
+            }
+          }
+
+          // 2) Realistic tapered woody spruce branch spine running cleanly down the center
+          drawOrganicWoodBranch(ctx, spine, totalLen, baseW, tipW, true);
+
+          // 3) Lush upper-center spruce shoots overlapping the branch slightly + glowing apex tip shoot
+          const midCount = Math.max(1, Math.floor(totalLen / Math.max(14, drawSize * 0.54)));
+          for (let k = 0; k < midCount; k++) {
+            const frac = (k + 0.45) / midCount;
+            if (frac > 0.92) continue;
+            const pt = sampleSpineAt(frac * totalLen);
+            const h = hashStampPoint(numSeed ^ Math.imul(k + 17, 19349663), Math.round((pt.x + ox) * 2), Math.round((pt.y + oy) * 2));
+            const side = k % 2 === 0 ? 1 : -1;
+            const jitter = (((h & 0xff) / 255) - 0.5) * 0.16;
+            const shootAng = pt.ang + side * (0.28 + jitter);
+            const taper = 0.92 - frac * 0.26;
+            const lx = pt.x + Math.cos(shootAng) * (drawSize * taper * 0.18);
+            const ly = pt.y + Math.sin(shootAng) * (drawSize * taper * 0.18);
+            blitLeaf(lx, ly, shootAng + Math.PI / 2, taper * 0.82, (h >>> 16) % STAMP_FRAME_COUNT);
+          }
+
+          // Terminal pine shoot right at the branch tip
+          const endPt = sampleSpineAt(totalLen);
+          const endH = hashStampPoint(numSeed ^ 99173, Math.round((endPt.x + ox) * 2), Math.round((endPt.y + oy) * 2));
+          blitLeaf(
+            endPt.x + Math.cos(endPt.ang) * (drawSize * 0.16),
+            endPt.y + Math.sin(endPt.ang) * (drawSize * 0.16),
+            endPt.ang + Math.PI / 2,
+            0.78,
+            (endH >>> 16) % STAMP_FRAME_COUNT,
+          );
+        } else {
+          // Deciduous Tree Branch (`leaf` & `leaf-heart`):
+          // 1) Draw realistic tapered woody branch with natural bark highlight underneath
+          drawOrganicWoodBranch(ctx, spine, totalLen, baseW, tipW, false);
+
+          // 2) Sprout alternating botanical leaves directly from woody nodes along both sides of the branch
+          const spacing = Math.max(11, drawSize * 0.38);
+          const count = Math.max(2, Math.floor(totalLen / spacing));
+          for (let k = 0; k < count; k++) {
+            const frac = (k + 0.35) / (count + 0.35);
+            const pt = sampleSpineAt(frac * totalLen);
+            const h = hashStampPoint(numSeed ^ Math.imul(k + 5, 83492791), Math.round((pt.x + ox) * 2), Math.round((pt.y + oy) * 2));
+            const side = k % 2 === 0 ? -1 : 1;
+            const spreadJitter = (((h & 0xff) / 255) - 0.5) * 0.24;
+            const scaleJitter = 0.92 + (((h >>> 8) & 0xff) / 255) * 0.18;
+            const taper = (1.04 - frac * 0.26) * scaleJitter;
+
+            // Natural outward-forward botanical attachment angle (~42°–58° off the branch)
+            const leafOutAng = pt.ang + side * (0.76 + spreadJitter);
+            const leafRot = leafOutAng + Math.PI / 2;
+
+            // Tiny woody petiole node collar joining branch to leaf stem
+            const branchWHere = baseW + (tipW - baseW) * frac;
+            ctx.save();
+            ctx.strokeStyle = '#5a361d';
+            ctx.lineWidth = Math.max(1.5, branchWHere * 0.42);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(pt.x, pt.y);
+            ctx.lineTo(
+              pt.x + Math.cos(leafOutAng) * (drawSize * taper * 0.14),
+              pt.y + Math.sin(leafOutAng) * (drawSize * taper * 0.14),
+            );
+            ctx.stroke();
+            ctx.restore();
+
+            // Place leaf so its stem (at +y in canonical space) connects right onto the branch node!
+            const attachDist = drawSize * taper * 0.31;
+            const lx = pt.x + Math.cos(leafOutAng) * attachDist;
+            const ly = pt.y + Math.sin(leafOutAng) * attachDist;
+            blitLeaf(lx, ly, leafRot, taper, (h >>> 16) % STAMP_FRAME_COUNT);
+          }
+
+          // 3) Graceful terminal growing tip leaf at the very end of the branch
+          const endPt = sampleSpineAt(totalLen);
+          const endH = hashStampPoint(numSeed ^ 524287, Math.round((endPt.x + ox) * 2), Math.round((endPt.y + oy) * 2));
+          blitLeaf(
+            endPt.x + Math.cos(endPt.ang) * (drawSize * 0.23),
+            endPt.y + Math.sin(endPt.ang) * (drawSize * 0.23),
+            endPt.ang + Math.PI / 2,
+            0.82,
+            (endH >>> 16) % STAMP_FRAME_COUNT,
+          );
+        }
+        return;
+      }
+    }
+
+    // Single click / stamp without dragging: place random-direction leaf with NO branch!
     for (let i = 0, idx = 0; i < points.length; i += 2, idx++) {
       const x = points[i];
       const y = points[i + 1];
@@ -2491,9 +3814,6 @@ export class StampLibraryPreviewLoop {
   renderAll(now, force) {
     const elapsedSec = (now - this.startTime) / 1000;
     const cycleSec = STAMP_FRAME_COUNT / STAMP_FPS; // 3.0s slow, silky-smooth loop
-    const phase = this.reducedMotion
-      ? 10 / STAMP_FRAME_COUNT
-      : ((elapsedSec / cycleSec) % 1 + 1) % 1;
 
     const userColor = this.getColor();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -2521,11 +3841,16 @@ export class StampLibraryPreviewLoop {
       ctx.clearRect(0, 0, cssW, cssH);
 
       const id = normalizeStampId(stampId);
+      const meta = getAnimatedStampMeta(id);
+      const stampSpeed = meta.speedMul || 1;
+      const stampPhase = this.reducedMotion
+        ? 10 / STAMP_FRAME_COUNT
+        : (((elapsedSec * stampSpeed) / cycleSec) % 1 + 1) % 1;
       const resolvedColor = resolveStampColor(id, userColor);
       ctx.save();
       ctx.translate(cssW / 2, cssH / 2);
       ctx.scale(scale, scale);
-      renderStampFrame(ctx, id, resolvedColor, phase);
+      renderStampFrame(ctx, id, resolvedColor, stampPhase, true);
       ctx.restore();
     }
   }

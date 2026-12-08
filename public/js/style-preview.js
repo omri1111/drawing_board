@@ -12,8 +12,17 @@
  */
 
 import {DRAWING_ANIM_SPEEDS, parseHexRgb} from './draw-animations.js';
-import {drawAnimatedStampTrail, STAMP_FRAME_COUNT, STAMP_FPS} from './animated-stamps.js';
-import {getBrushTilePattern, getTileMeta} from './tiles.js';
+import {
+  drawAnimatedStampTrail,
+  getAnimatedStampMeta,
+  STAMP_FRAME_COUNT,
+  STAMP_FPS,
+} from './animated-stamps.js';
+import {
+  drawDirectionalTexturedStroke,
+  getBrushTilePattern,
+  getTileMeta,
+} from './tiles.js';
 
 function hslToCss(deg, s = 0.94, l = 0.5) {
   const h = ((deg % 360) + 360) % 360;
@@ -108,6 +117,33 @@ function traceWavePath(ctx, w, h, padX, amp) {
     x1,
     midY - amp * 0.25,
   );
+}
+
+function sampleWavePathPoints(w, h, padX, amp, segments = 26) {
+  const x0 = padX;
+  const x1 = w - padX;
+  const span = x1 - x0;
+  const midY = h * 0.5;
+  const p0x = x0;
+  const p0y = midY + amp * 0.25;
+  const p1x = x0 + span * 0.28;
+  const p1y = midY - amp * 1.45;
+  const p2x = x0 + span * 0.52;
+  const p2y = midY + amp * 1.45;
+  const p3x = x1;
+  const p3y = midY - amp * 0.25;
+  const pts = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const mt = 1 - t;
+    const mt2 = mt * mt;
+    const t2 = t * t;
+    pts.push(
+      mt2 * mt * p0x + 3 * mt2 * t * p1x + 3 * mt * t2 * p2x + t2 * t * p3x,
+      mt2 * mt * p0y + 3 * mt2 * t * p1y + 3 * mt * t2 * p2y + t2 * t * p3y,
+    );
+  }
+  return pts;
 }
 
 /**
@@ -328,18 +364,30 @@ export function drawPreviewSample(canvas, opts, elapsedSec) {
     ctx.restore();
   }
 
-  // Main styled stroke (Normal / Glow / Plastic)
-  strokeStyledCurve(
-    ctx,
-    cssW,
-    cssH,
-    padX,
-    amp,
-    activePaint,
-    activeColor,
-    sw,
-    lineStyle,
-  );
+  // Main styled stroke (Normal / Glow / Plastic) — directional texture follows the S-wave!
+  if (useTexturePaint && textureMeta) {
+    const wavePts = sampleWavePathPoints(cssW, cssH, padX, amp);
+    drawDirectionalTexturedStroke(ctx, wavePts, {
+      tileId: textureMeta.id,
+      tileStyle: textureStyle,
+      strokeWidth: sw,
+      lineStyle,
+      glowColor: baseColor,
+      smooth: false,
+    });
+  } else {
+    strokeStyledCurve(
+      ctx,
+      cssW,
+      cssH,
+      padX,
+      amp,
+      activePaint,
+      activeColor,
+      sw,
+      lineStyle,
+    );
+  }
 
   // Flow marching neon highlights along curve
   if (anim === 'flow') {
@@ -527,7 +575,10 @@ export function drawStampTrailPreviewSample(canvas, {stampId, color, stampSize =
     pts.push(padX + span * u, midY + Math.sin(u * Math.PI * 2) * amp);
   }
 
-  const frameIndex = Math.floor(elapsedSec * STAMP_FPS) % STAMP_FRAME_COUNT;
+  const stampMeta = getAnimatedStampMeta(stampId);
+  const frameIndex = stampMeta.starryField
+    ? Math.floor(elapsedSec * STAMP_FPS) % 360000
+    : Math.floor(elapsedSec * STAMP_FPS * (stampMeta.speedMul || 1)) % STAMP_FRAME_COUNT;
   drawAnimatedStampTrail(ctx, {
     stampId,
     color,

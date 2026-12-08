@@ -255,230 +255,227 @@ function hash2d(x, y, seed = 0) {
 
 function cartoonGrass(ctx, S) {
   const rng = createRng(101);
-  ctx.fillStyle = '#4ec257';
+  // 2D side-view standing meadow grass: layered horizontal bands of upright lush blades (dark roots -> vibrant emerald -> sunlit tips)
+  const bg = ctx.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#4ade80');
+  bg.addColorStop(0.5, '#22c55e');
+  bg.addColorStop(1, '#15803d');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
 
-  for (let i = 0; i < 16; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const r = 14 + rng() * 18;
-    const color = i % 2 === 0 ? 'rgba(134, 239, 172, 0.34)' : 'rgba(22, 163, 74, 0.24)';
+  // 4 overlapping side-view meadow grass rows wrapping seamlessly
+  const rows = 4;
+  const rowH = S / rows;
+  const rowPalettes = [
+    ['#14532d', '#166534', '#16a34a'],
+    ['#166534', '#15803d', '#22c55e'],
+    ['#15803d', '#22c55e', '#4ade80'],
+    ['#16a34a', '#4ade80', '#86efac'],
+  ];
+
+  for (let r = 0; r < rows; r++) {
+    const baseY = (r + 1) * rowH + 6;
+    // Soft shaded grass base strip beneath this row of standing blades
     drawWrapped(ctx, (c) => {
-      c.fillStyle = color;
-      c.beginPath();
-      c.arc(x, y, r, 0, Math.PI * 2);
-      c.fill();
+      c.fillStyle = 'rgba(20, 83, 45, 0.24)';
+      c.fillRect(0, baseY - 12, S, 12);
     });
+
+    // Dense upright standing tapered grass blades rising vertically upward
+    const bladesInRow = 28;
+    for (let i = 0; i < bladesInRow; i++) {
+      const bx = (i / bladesInRow) * S + (rng() - 0.5) * 4.5;
+      const h = 24 + rng() * 18;
+      const lean = (rng() - 0.5) * 9;
+      const halfW = 2.1 + rng() * 1.6;
+      const [baseCol, midCol, tipCol] = rowPalettes[(r + (i % 2)) % rowPalettes.length];
+      drawWrapped(ctx, (c) => {
+        const g = c.createLinearGradient(bx, baseY, bx + lean, baseY - h);
+        g.addColorStop(0, baseCol);
+        g.addColorStop(0.55, midCol);
+        g.addColorStop(1, tipCol);
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(bx - halfW, baseY);
+        c.quadraticCurveTo(bx + lean * 0.3 - halfW * 0.45, baseY - h * 0.55, bx + lean, baseY - h);
+        c.quadraticCurveTo(bx + lean * 0.3 + halfW * 0.45, baseY - h * 0.55, bx + halfW, baseY);
+        c.closePath();
+        c.fill();
+      });
+    }
   }
 
-  const bladeColors = ['#15803d', '#16a34a', '#22c55e', '#86efac'];
-  for (let i = 0; i < 54; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const h = 8 + rng() * 9;
-    const lean = (rng() - 0.5) * 9;
-    const col = bladeColors[Math.floor(rng() * bladeColors.length)];
+  // Sunlit bright lime upright accent grass tips standing in the foreground
+  for (let i = 0; i < 36; i++) {
+    const bx = rng() * S;
+    const by = rng() * S;
+    const h = 14 + rng() * 12;
+    const lean = (rng() - 0.5) * 6;
     drawWrapped(ctx, (c) => {
-      c.strokeStyle = col;
-      c.lineWidth = 2;
+      c.strokeStyle = i % 3 === 0 ? '#bef264' : '#86efac';
+      c.lineWidth = 1.6;
       c.lineCap = 'round';
       c.beginPath();
-      c.moveTo(x, y);
-      c.quadraticCurveTo(x + lean * 0.4, y - h * 0.6, x + lean, y - h);
+      c.moveTo(bx, by);
+      c.quadraticCurveTo(bx + lean * 0.4, by - h * 0.55, bx + lean, by - h);
       c.stroke();
-    });
-  }
-
-  const flowerSpots = [
-    {x: 24, y: 30, petal: '#ffffff', center: '#facc15'},
-    {x: 92, y: 54, petal: '#fef08a', center: '#f97316'},
-    {x: 52, y: 102, petal: '#ffffff', center: '#facc15'},
-    {x: 110, y: 112, petal: '#fbcfe8', center: '#facc15'},
-  ];
-  for (const f of flowerSpots) {
-    drawWrapped(ctx, (c) => {
-      c.fillStyle = f.petal;
-      for (let a = 0; a < 5; a++) {
-        const ang = (a * Math.PI * 2) / 5;
-        c.beginPath();
-        c.arc(f.x + Math.cos(ang) * 3.2, f.y + Math.sin(ang) * 3.2, 2.2, 0, Math.PI * 2);
-        c.fill();
-      }
-      c.fillStyle = f.center;
-      c.beginPath();
-      c.arc(f.x, f.y, 2, 0, Math.PI * 2);
-      c.fill();
     });
   }
 }
 
 function cartoonSky(ctx, S) {
+  // 2D side-view sky with crisp flat-bottomed cumulus clouds seen horizontally from the side
   const grad = ctx.createLinearGradient(0, 0, 0, S);
-  grad.addColorStop(0, '#5ec2ff');
-  grad.addColorStop(0.5, '#7dd3fc');
-  grad.addColorStop(1, '#5ec2ff');
+  grad.addColorStop(0, '#38bdf8');
+  grad.addColorStop(0.52, '#7dd3fc');
+  grad.addColorStop(1, '#bae6fd');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, S, S);
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-  for (let y = 14; y < S; y += 42) {
-    ctx.beginPath();
-    ctx.ellipse(S * 0.5, y, S * 0.6, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // Subtle horizontal atmospheric sky bands
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.fillRect(0, S * 0.62, S, S * 0.18);
 
-  const drawCloud = (cx, cy, sc) => {
+  const drawSideCloud = (cx, cy, sc) => {
     drawWrapped(ctx, (c) => {
-      c.fillStyle = '#dbeafe';
+      // Soft flat cloud underside shadow
+      c.fillStyle = '#cbe7ff';
       c.beginPath();
-      c.arc(cx - 14 * sc, cy + 4 * sc, 11 * sc, 0, Math.PI * 2);
-      c.arc(cx, cy + 4 * sc, 13 * sc, 0, Math.PI * 2);
-      c.arc(cx + 15 * sc, cy + 4 * sc, 10 * sc, 0, Math.PI * 2);
+      c.moveTo(cx - 26 * sc, cy + 5 * sc);
+      c.lineTo(cx + 26 * sc, cy + 5 * sc);
+      c.arc(cx + 18 * sc, cy + 1 * sc, 8 * sc, 0, Math.PI, true);
+      c.arc(cx + 6 * sc, cy - 3 * sc, 11 * sc, 0, Math.PI, true);
+      c.arc(cx - 8 * sc, cy - 1 * sc, 10 * sc, 0, Math.PI, true);
+      c.arc(cx - 19 * sc, cy + 2 * sc, 7 * sc, 0, Math.PI, true);
+      c.closePath();
       c.fill();
 
+      // Puffy sunlit pure-white side-profile cumulus domes with crisp flat horizon base
       c.fillStyle = '#ffffff';
       c.beginPath();
-      c.arc(cx - 15 * sc, cy + 1 * sc, 10.5 * sc, 0, Math.PI * 2);
-      c.arc(cx - 4 * sc, cy - 5 * sc, 13 * sc, 0, Math.PI * 2);
-      c.arc(cx + 10 * sc, cy - 2 * sc, 11.5 * sc, 0, Math.PI * 2);
-      c.arc(cx + 19 * sc, cy + 2 * sc, 8.5 * sc, 0, Math.PI * 2);
+      c.moveTo(cx - 26 * sc, cy + 3 * sc);
+      c.lineTo(cx + 25 * sc, cy + 3 * sc);
+      c.arc(cx + 17 * sc, cy - 1 * sc, 8 * sc, 0, Math.PI, true);
+      c.arc(cx + 4 * sc, cy - 7 * sc, 12.5 * sc, 0, Math.PI, true);
+      c.arc(cx - 10 * sc, cy - 3 * sc, 10 * sc, 0, Math.PI, true);
+      c.arc(cx - 19 * sc, cy + 0.5 * sc, 7 * sc, 0, Math.PI, true);
+      c.closePath();
       c.fill();
     });
   };
 
-  drawCloud(34, 34, 1.0);
-  drawCloud(102, 92, 0.88);
-  drawCloud(18, 108, 0.56);
+  drawSideCloud(34, 42, 0.96);
+  drawSideCloud(100, 96, 0.86);
+  drawSideCloud(94, 24, 0.52);
 }
 
 function cartoonSand(ctx, S) {
   const rng = createRng(303);
-  ctx.fillStyle = '#f4d58d';
+  // 2D side-view layered golden sand dunes & beach hill ridges
+  ctx.fillStyle = '#f6d88e';
   ctx.fillRect(0, 0, S, S);
 
-  for (let row = 0; row < 4; row++) {
-    const baseY = row * 32 + 12;
-    const phase = row * 1.6;
+  const duneLayers = [
+    {y0: 26, amp: 8, phase: 0.4, top: '#fef0b8', body: '#ecc574'},
+    {y0: 58, amp: 9, phase: 2.2, top: '#fde8a8', body: '#e5b864'},
+    {y0: 92, amp: 8, phase: 4.0, top: '#fef2c2', body: '#dca952'},
+    {y0: 122, amp: 7, phase: 1.1, top: '#fde8a8', body: '#d39c44'},
+  ];
 
-    ctx.strokeStyle = 'rgba(194, 142, 62, 0.34)';
-    ctx.lineWidth = 5;
+  for (const dl of duneLayers) {
+    // Shaded dune hill silhouette seen from the side
+    ctx.fillStyle = dl.body;
     ctx.beginPath();
+    ctx.moveTo(0, dl.y0);
     for (let x = 0; x <= S; x += 4) {
-      const y = baseY + Math.sin((x / S) * Math.PI * 2 + phase) * 5.5;
-      if (x === 0) ctx.moveTo(x, y + 3);
-      else ctx.lineTo(x, y + 3);
+      const y = dl.y0 + Math.sin((x / S) * Math.PI * 2 + dl.phase) * dl.amp;
+      ctx.lineTo(x, y);
     }
-    ctx.stroke();
+    ctx.lineTo(S, dl.y0 + 36);
+    ctx.lineTo(0, dl.y0 + 36);
+    ctx.closePath();
+    ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255, 250, 224, 0.55)';
+    // Sunlit warm dune crest rim
+    ctx.strokeStyle = dl.top;
     ctx.lineWidth = 3;
     ctx.beginPath();
     for (let x = 0; x <= S; x += 4) {
-      const y = baseY + Math.sin((x / S) * Math.PI * 2 + phase) * 5.5;
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      const y = dl.y0 + Math.sin((x / S) * Math.PI * 2 + dl.phase) * dl.amp;
+      if (x === 0) ctx.moveTo(x, y + 1);
+      else ctx.lineTo(x, y + 1);
     }
     ctx.stroke();
   }
 
-  const grainColors = ['#d4a359', '#c28b42', '#fff7db', '#e2b86d', '#a16207'];
-  for (let i = 0; i < 140; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const r = 0.8 + rng() * 1.4;
+  // Fine sand grain texture across the side-view strata
+  const grainColors = ['#c99445', '#b57f33', '#fff7db', '#e2b86d', '#9a6522'];
+  for (let i = 0; i < 150; i++) {
     ctx.fillStyle = grainColors[Math.floor(rng() * grainColors.length)];
-    ctx.globalAlpha = 0.45 + rng() * 0.45;
+    ctx.globalAlpha = 0.42 + rng() * 0.4;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(rng() * S, rng() * S, 0.8 + rng() * 1.2, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-
-  for (const sh of [
-    {x: 34, y: 74, rot: -0.3},
-    {x: 100, y: 28, rot: 0.4},
-  ]) {
-    drawWrapped(ctx, (c) => {
-      c.save();
-      c.translate(sh.x, sh.y);
-      c.rotate(sh.rot);
-      c.fillStyle = '#fef3c7';
-      c.strokeStyle = '#d97706';
-      c.lineWidth = 1;
-      c.beginPath();
-      c.arc(0, 0, 5.5, Math.PI, 0);
-      c.lineTo(0, 4);
-      c.closePath();
-      c.fill();
-      c.stroke();
-      c.restore();
-    });
-  }
 }
 
 function cartoonWater(ctx, S) {
-  const rng = createRng(404);
-  ctx.fillStyle = '#18a3de';
+  // 2D side-view layered rolling ocean waves (crests facing upward, deep sea depths below each wave)
+  const bg = ctx.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#38bdf8');
+  bg.addColorStop(0.5, '#0ea5e9');
+  bg.addColorStop(1, '#0284c7');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
 
-  for (let row = 0; row < 4; row++) {
-    const y0 = row * 32;
-    ctx.fillStyle = row % 2 === 0 ? 'rgba(3, 105, 161, 0.2)' : 'rgba(56, 189, 248, 0.24)';
+  const waveRows = [
+    {y0: 22, amp: 7.5, freq: 2, shift: 0, fill: '#0284c7', foam: '#e0f2fe'},
+    {y0: 54, amp: 8.5, freq: 2, shift: 32, fill: '#0ea5e9', foam: '#f0f9ff'},
+    {y0: 86, amp: 8.0, freq: 2, shift: 14, fill: '#0369a1', foam: '#e0f2fe'},
+    {y0: 118, amp: 7.5, freq: 2, shift: 48, fill: '#0284c7', foam: '#ffffff'},
+  ];
+
+  for (const w of waveRows) {
+    // Rolling side-view wave silhouette
+    ctx.fillStyle = w.fill;
     ctx.beginPath();
-    ctx.moveTo(0, y0);
-    for (let x = 0; x <= S; x += 8) {
-      ctx.lineTo(x, y0 + 8 + Math.sin((x / S) * Math.PI * 2 + row) * 4);
+    ctx.moveTo(0, w.y0);
+    for (let x = 0; x <= S; x += 4) {
+      const t = ((x + w.shift) / S) * Math.PI * 2 * w.freq;
+      // Asymmetric ocean wave profile (steeper breaking face, gentler back slope)
+      const y = w.y0 - Math.sin(t) * w.amp - Math.sin(t * 2) * 1.8;
+      ctx.lineTo(x, y);
     }
-    ctx.lineTo(S, y0 + 24);
-    ctx.lineTo(0, y0 + 24);
+    ctx.lineTo(S, w.y0 + 36);
+    ctx.lineTo(0, w.y0 + 36);
     ctx.closePath();
     ctx.fill();
-  }
 
-  for (let row = 0; row < 4; row++) {
-    const baseY = row * 32 + 16;
-    const shift = (row % 2) * 32;
+    // Bright turquoise-aqua sunlit wave ridge just beneath the foam
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const t = ((x + w.shift) / S) * Math.PI * 2 * w.freq;
+      const y = w.y0 - Math.sin(t) * w.amp - Math.sin(t * 2) * 1.8 + 2.2;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(12, 74, 110, 0.25)';
-    ctx.lineWidth = 3.5;
+    // Crisp white seafoam curling along the top crest of the 2D side-view wave
+    ctx.strokeStyle = w.foam;
+    ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (let x = 0; x <= S; x += 4) {
-      const t = ((x + shift) / S) * Math.PI * 4;
-      const y = baseY + Math.sin(t) * 4.5 + 3;
+      const t = ((x + w.shift) / S) * Math.PI * 2 * w.freq;
+      const y = w.y0 - Math.sin(t) * w.amp - Math.sin(t * 2) * 1.8;
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
-
-    ctx.strokeStyle = '#7dd3fc';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let x = 0; x <= S; x += 4) {
-      const t = ((x + shift) / S) * Math.PI * 4;
-      const y = baseY + Math.sin(t) * 4.5;
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(240, 249, 255, 0.85)';
-    ctx.lineWidth = 2;
-    for (let k = 0; k < 2; k++) {
-      const px = (k * 64 + (row % 2 === 0 ? 16 : 48)) % S;
-      drawWrapped(ctx, (c) => {
-        c.beginPath();
-        c.arc(px, baseY - 1, 7, Math.PI * 1.15, Math.PI * 1.85);
-        c.stroke();
-      });
-    }
-  }
-
-  for (let i = 0; i < 10; i++) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.beginPath();
-    ctx.arc(rng() * S, rng() * S, 1.5, 0, Math.PI * 2);
-    ctx.fill();
   }
 }
 
@@ -545,61 +542,55 @@ function cartoonFire(ctx, S) {
 
 function cartoonSnow(ctx, S) {
   const rng = createRng(606);
-  ctx.fillStyle = '#f0f8ff';
+  // 2D side-view rolling snowdrifts with soft pale-blue drift shadows and sunlit white snow banks
+  ctx.fillStyle = '#e0f2fe';
   ctx.fillRect(0, 0, S, S);
 
-  for (let row = 0; row < 3; row++) {
-    const y0 = row * 44 + 14;
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.42)';
+  const drifts = [
+    {y0: 26, amp: 8, phase: 0.3, body: '#f0f9ff', shadow: 'rgba(147, 197, 253, 0.42)'},
+    {y0: 62, amp: 9, phase: 2.4, body: '#ffffff', shadow: 'rgba(125, 211, 252, 0.38)'},
+    {y0: 98, amp: 8.5, phase: 4.2, body: '#f0f9ff', shadow: 'rgba(147, 197, 253, 0.42)'},
+  ];
+
+  for (const d of drifts) {
+    ctx.fillStyle = d.body;
     ctx.beginPath();
-    ctx.moveTo(0, y0);
-    for (let x = 0; x <= S; x += 8) {
-      ctx.lineTo(x, y0 + Math.sin((x / S) * Math.PI * 2 + row * 2.1) * 7);
+    ctx.moveTo(0, d.y0);
+    for (let x = 0; x <= S; x += 4) {
+      ctx.lineTo(x, d.y0 + Math.sin((x / S) * Math.PI * 2 + d.phase) * d.amp);
     }
-    ctx.lineTo(S, y0 + 18);
-    ctx.lineTo(0, y0 + 18);
+    ctx.lineTo(S, d.y0 + 44);
+    ctx.lineTo(0, d.y0 + 44);
     ctx.closePath();
     ctx.fill();
+
+    // Soft cool blue shaded ridge just below the drift crest
+    ctx.strokeStyle = d.shadow;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const y = d.y0 + Math.sin((x / S) * Math.PI * 2 + d.phase) * d.amp + 4;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Crisp pure-white sunlit ridge
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const y = d.y0 + Math.sin((x / S) * Math.PI * 2 + d.phase) * d.amp;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
 
-  const drawFlake = (cx, cy, radius, color, lw) => {
-    drawWrapped(ctx, (c) => {
-      c.strokeStyle = color;
-      c.lineWidth = lw;
-      c.lineCap = 'round';
-      for (let i = 0; i < 6; i++) {
-        const ang = (i * Math.PI) / 3;
-        c.beginPath();
-        c.moveTo(cx, cy);
-        c.lineTo(cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius);
-        c.stroke();
-
-        const bx = cx + Math.cos(ang) * (radius * 0.58);
-        const by = cy + Math.sin(ang) * (radius * 0.58);
-        const branchLen = radius * 0.34;
-        for (const side of [-0.6, 0.6]) {
-          c.beginPath();
-          c.moveTo(bx, by);
-          c.lineTo(
-            bx + Math.cos(ang + side) * branchLen,
-            by + Math.sin(ang + side) * branchLen,
-          );
-          c.stroke();
-        }
-      }
-    });
-  };
-
-  drawFlake(30, 32, 11, '#7dd3fc', 1.6);
-  drawFlake(96, 26, 8, '#93c5fd', 1.4);
-  drawFlake(72, 78, 12, '#60a5fa', 1.6);
-  drawFlake(22, 102, 8.5, '#93c5fd', 1.4);
-  drawFlake(112, 108, 9, '#7dd3fc', 1.5);
-
-  for (let i = 0; i < 28; i++) {
-    ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#bae6fd';
+  for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#bae6fd';
     ctx.beginPath();
-    ctx.arc(rng() * S, rng() * S, 1.4 + rng() * 1.6, 0, Math.PI * 2);
+    ctx.arc(rng() * S, rng() * S, 1.3 + rng() * 1.4, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -791,56 +782,60 @@ function cartoonNight(ctx, S) {
 }
 
 function cartoonLava(ctx, S) {
-  const grad = ctx.createLinearGradient(0, 0, S, S);
-  grad.addColorStop(0, '#f97316');
-  grad.addColorStop(0.5, '#facc15');
-  grad.addColorStop(1, '#f97316');
-  ctx.fillStyle = grad;
+  // 2D side-view flowing magma layers & glowing molten rock strata
+  const bg = ctx.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#f97316');
+  bg.addColorStop(0.5, '#ea580c');
+  bg.addColorStop(1, '#b91c1c');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
 
-  const crusts = [
-    {x: 24, y: 24, rx: 19, ry: 14, rot: 0.2},
-    {x: 78, y: 20, rx: 22, ry: 14, rot: -0.15},
-    {x: 122, y: 36, rx: 16, ry: 18, rot: 0.1},
-    {x: 42, y: 66, rx: 23, ry: 15, rot: -0.2},
-    {x: 96, y: 74, rx: 20, ry: 16, rot: 0.18},
-    {x: 16, y: 108, rx: 18, ry: 15, rot: -0.1},
-    {x: 70, y: 112, rx: 22, ry: 14, rot: 0.14},
+  const bands = [
+    {y0: 24, amp: 6, phase: 0.4, body: '#c2410c', crest: '#fde047'},
+    {y0: 56, amp: 7, phase: 2.3, body: '#991b1b', crest: '#facc15'},
+    {y0: 88, amp: 6.5, phase: 4.1, body: '#b91c1c', crest: '#fef08a'},
+    {y0: 118, amp: 6, phase: 1.5, body: '#7f1d1d', crest: '#fb923c'},
   ];
 
-  for (const cr of crusts) {
-    drawWrapped(ctx, (c) => {
-      c.save();
-      c.translate(cr.x, cr.y);
-      c.rotate(cr.rot);
-      c.fillStyle = 'rgba(220, 38, 38, 0.85)';
-      c.beginPath();
-      c.ellipse(0, 0, cr.rx + 3.5, cr.ry + 3.5, 0, 0, Math.PI * 2);
-      c.fill();
+  for (const b of bands) {
+    ctx.fillStyle = b.body;
+    ctx.beginPath();
+    ctx.moveTo(0, b.y0);
+    for (let x = 0; x <= S; x += 4) {
+      ctx.lineTo(x, b.y0 + Math.sin((x / S) * Math.PI * 2 + b.phase) * b.amp);
+    }
+    ctx.lineTo(S, b.y0 + 34);
+    ctx.lineTo(0, b.y0 + 34);
+    ctx.closePath();
+    ctx.fill();
 
-      c.fillStyle = '#292524';
-      c.beginPath();
-      c.ellipse(0, 0, cr.rx, cr.ry, 0, 0, Math.PI * 2);
-      c.fill();
-
-      c.fillStyle = '#44403c';
-      c.beginPath();
-      c.ellipse(-cr.rx * 0.18, -cr.ry * 0.2, cr.rx * 0.52, cr.ry * 0.42, 0, 0, Math.PI * 2);
-      c.fill();
-      c.restore();
-    });
+    // Glowing molten bright crest along each magma wave
+    ctx.strokeStyle = b.crest;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const y = b.y0 + Math.sin((x / S) * Math.PI * 2 + b.phase) * b.amp;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
 
-  for (const b of [
-    {x: 52, y: 40, r: 3},
-    {x: 104, y: 46, r: 2.5},
-    {x: 16, y: 72, r: 2.8},
-    {x: 72, y: 92, r: 3.2},
+  // Side-view dark cooling basalt crust ledges floating along the magma bands
+  for (const cr of [
+    {x: 26, y: 36, rx: 16, ry: 5},
+    {x: 88, y: 68, rx: 18, ry: 5.5},
+    {x: 44, y: 102, rx: 17, ry: 5},
+    {x: 108, y: 18, rx: 14, ry: 4.5},
   ]) {
     drawWrapped(ctx, (c) => {
-      c.fillStyle = '#fef08a';
+      c.fillStyle = '#292524';
       c.beginPath();
-      c.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      c.ellipse(cr.x, cr.y, cr.rx, cr.ry, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#57534e';
+      c.beginPath();
+      c.ellipse(cr.x, cr.y - 1.5, cr.rx * 0.72, cr.ry * 0.45, 0, 0, Math.PI * 2);
       c.fill();
     });
   }
@@ -961,162 +956,193 @@ function cartoonBark(ctx, S) {
 }
 
 function cartoonLeaves(ctx, S) {
-  const rng = createRng(1302);
-  ctx.fillStyle = '#15803d';
+  // 2D side-view layered tree-canopy foliage boughs (sunlit leafy crowns on top, deep shaded undersides below)
+  ctx.fillStyle = '#14532d';
   ctx.fillRect(0, 0, S, S);
 
-  const drawLeaf = (x, y, rx, ry, rot, fill, vein) => {
+  const drawFoliageCluster = (cx, cy, r, shadowCol, midCol, hiCol) => {
     drawWrapped(ctx, (c) => {
-      c.save();
-      c.translate(x, y);
-      c.rotate(rot);
-      c.fillStyle = fill;
+      // Shaded lower canopy underside
+      c.fillStyle = shadowCol;
       c.beginPath();
-      c.moveTo(-rx, 0);
-      c.quadraticCurveTo(0, -ry * 1.35, rx, 0);
-      c.quadraticCurveTo(0, ry * 1.35, -rx, 0);
-      c.closePath();
+      c.arc(cx - r * 0.55, cy + r * 0.22, r * 0.65, 0, Math.PI * 2);
+      c.arc(cx + r * 0.55, cy + r * 0.22, r * 0.65, 0, Math.PI * 2);
+      c.arc(cx, cy + r * 0.28, r * 0.72, 0, Math.PI * 2);
       c.fill();
-      c.strokeStyle = 'rgba(20, 83, 45, 0.35)';
-      c.lineWidth = 1;
-      c.stroke();
 
-      c.strokeStyle = vein;
-      c.lineWidth = 1.1;
+      // Main leafy bough crown
+      c.fillStyle = midCol;
       c.beginPath();
-      c.moveTo(-rx * 0.72, 0);
-      c.lineTo(rx * 0.78, 0);
-      c.stroke();
-      c.restore();
+      c.arc(cx - r * 0.5, cy, r * 0.62, 0, Math.PI * 2);
+      c.arc(cx + r * 0.5, cy, r * 0.62, 0, Math.PI * 2);
+      c.arc(cx, cy - r * 0.26, r * 0.72, 0, Math.PI * 2);
+      c.fill();
+
+      // Sunlit bright upper crown rim
+      c.fillStyle = hiCol;
+      c.beginPath();
+      c.arc(cx - r * 0.3, cy - r * 0.22, r * 0.38, 0, Math.PI * 2);
+      c.arc(cx + r * 0.24, cy - r * 0.28, r * 0.34, 0, Math.PI * 2);
+      c.fill();
     });
   };
 
-  const backColors = ['#166534', '#15803d', '#1e7e34'];
-  const midColors = ['#22c55e', '#16a34a', '#2eb84a'];
-  const topColors = ['#4ade80', '#86efac', '#65d85a'];
+  const rows = [
+    {y: 22, shift: 0, s: '#14532d', m: '#15803d', h: '#22c55e'},
+    {y: 54, shift: 22, s: '#166534', m: '#16a34a', h: '#4ade80'},
+    {y: 86, shift: 8, s: '#14532d', m: '#22c55e', h: '#86efac'},
+    {y: 118, shift: 32, s: '#166534', m: '#16a34a', h: '#4ade80'},
+  ];
 
-  for (let i = 0; i < 26; i++) {
-    drawLeaf(
-      rng() * S,
-      rng() * S,
-      12 + rng() * 6,
-      6.5 + rng() * 3.5,
-      rng() * Math.PI * 2,
-      backColors[i % backColors.length],
-      'rgba(134, 239, 172, 0.28)',
-    );
-  }
-  for (let i = 0; i < 26; i++) {
-    drawLeaf(
-      rng() * S,
-      rng() * S,
-      11 + rng() * 5.5,
-      6 + rng() * 3,
-      rng() * Math.PI * 2,
-      midColors[i % midColors.length],
-      'rgba(187, 247, 208, 0.42)',
-    );
-  }
-  for (let i = 0; i < 16; i++) {
-    drawLeaf(
-      rng() * S,
-      rng() * S,
-      9 + rng() * 4.5,
-      5 + rng() * 2.5,
-      rng() * Math.PI * 2,
-      topColors[i % topColors.length],
-      'rgba(240, 253, 244, 0.6)',
-    );
+  for (const row of rows) {
+    for (let c = 0; c < 3; c++) {
+      const cx = (c * 44 + row.shift) % S;
+      drawFoliageCluster(cx, row.y, 17, row.s, row.m, row.h);
+    }
   }
 }
 
 function cartoonFlowers(ctx, S) {
-  const rng = createRng(1303);
-  ctx.fillStyle = '#3fb950';
-  ctx.fillRect(0, 0, S, S);
+  // 2D side-view blooming flower meadow: standing upright grass blades + upright flower stalks with side leaves & side-profile blossoms!
+  cartoonGrass(ctx, S);
 
-  // Soft foliage puffs underneath
-  for (let i = 0; i < 22; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const r = 10 + rng() * 10;
+  const drawSideFlower = (x, baseY, stemH, petalCol, innerCol, type) => {
     drawWrapped(ctx, (c) => {
-      c.fillStyle = i % 2 === 0 ? '#2ea043' : '#56d364';
+      const topY = baseY - stemH;
+      const sway = (x % 2 === 0 ? 1 : -1) * 3.5;
+
+      // Standing curved green stem
+      c.strokeStyle = '#15803d';
+      c.lineWidth = 2.2;
+      c.lineCap = 'round';
       c.beginPath();
-      c.arc(x, y, r, 0, Math.PI * 2);
+      c.moveTo(x, baseY);
+      c.quadraticCurveTo(x + sway * 0.4, baseY - stemH * 0.5, x + sway, topY);
+      c.stroke();
+
+      // Side-view stem leaves sprouting left & right
+      c.fillStyle = '#22c55e';
+      c.beginPath();
+      c.ellipse(x - 4.5, baseY - stemH * 0.38, 5, 2.2, -0.5, 0, Math.PI * 2);
+      c.ellipse(x + 5, baseY - stemH * 0.52, 5, 2.2, 0.5, 0, Math.PI * 2);
       c.fill();
-    });
-  }
 
-  const blooms = [
-    {x: 20, y: 22, r: 9, petal: '#f472b6', center: '#fde047'},
-    {x: 64, y: 18, r: 8.5, petal: '#ffffff', center: '#f59e0b'},
-    {x: 108, y: 28, r: 9.5, petal: '#fb7185', center: '#fef08a'},
-    {x: 38, y: 58, r: 10, petal: '#c084fc', center: '#fde047'},
-    {x: 86, y: 62, r: 9, petal: '#facc15', center: '#f97316'},
-    {x: 16, y: 98, r: 9, petal: '#38bdf8', center: '#fef08a'},
-    {x: 62, y: 104, r: 10.5, petal: '#f43f5e', center: '#fde047'},
-    {x: 112, y: 98, r: 8.5, petal: '#fbcfe8', center: '#f59e0b'},
-  ];
-
-  for (const b of blooms) {
-    drawWrapped(ctx, (c) => {
-      c.fillStyle = b.petal;
-      for (let p = 0; p < 6; p++) {
-        const ang = (p * Math.PI * 2) / 6;
+      const fx = x + sway;
+      const fy = topY;
+      if (type === 'tulip') {
+        // Side-profile cup-shaped tulip blossom facing up
+        c.fillStyle = petalCol;
         c.beginPath();
-        c.arc(
-          b.x + Math.cos(ang) * (b.r * 0.65),
-          b.y + Math.sin(ang) * (b.r * 0.65),
-          b.r * 0.48,
-          0,
-          Math.PI * 2,
-        );
+        c.moveTo(fx - 6.5, fy - 2);
+        c.quadraticCurveTo(fx - 7, fy + 6, fx, fy + 6.5);
+        c.quadraticCurveTo(fx + 7, fy + 6, fx + 6.5, fy - 2);
+        c.lineTo(fx + 3, fy - 7);
+        c.lineTo(fx, fy - 3);
+        c.lineTo(fx - 3, fy - 7);
+        c.closePath();
+        c.fill();
+        c.fillStyle = innerCol;
+        c.beginPath();
+        c.ellipse(fx, fy + 0.5, 2.8, 3.8, 0, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        // Side-angled meadow daisy / wildflower blossom
+        c.fillStyle = petalCol;
+        for (let p = 0; p < 5; p++) {
+          const ang = -Math.PI + (p / 4) * Math.PI;
+          c.beginPath();
+          c.ellipse(
+            fx + Math.cos(ang) * 5.2,
+            fy + Math.sin(ang) * 3.2 - 1,
+            3.6,
+            2.4,
+            ang,
+            0,
+            Math.PI * 2,
+          );
+          c.fill();
+        }
+        c.fillStyle = innerCol;
+        c.beginPath();
+        c.ellipse(fx, fy, 3.8, 2.5, 0, 0, Math.PI * 2);
         c.fill();
       }
-      c.fillStyle = b.center;
-      c.beginPath();
-      c.arc(b.x, b.y, b.r * 0.42, 0, Math.PI * 2);
-      c.fill();
     });
+  };
+
+  // Two seamless horizontal side-view rows of standing flowers
+  const flowers = [
+    {x: 18, baseY: 56, h: 28, p: '#f43f5e', i: '#fde047', t: 'tulip'},
+    {x: 54, baseY: 52, h: 26, p: '#ffffff', i: '#f59e0b', t: 'daisy'},
+    {x: 90, baseY: 58, h: 30, p: '#facc15', i: '#ea580c', t: 'tulip'},
+    {x: 118, baseY: 50, h: 24, p: '#c084fc', i: '#fef08a', t: 'daisy'},
+    {x: 34, baseY: 118, h: 30, p: '#f472b6', i: '#fde047', t: 'tulip'},
+    {x: 72, baseY: 122, h: 28, p: '#38bdf8', i: '#fef08a', t: 'daisy'},
+    {x: 106, baseY: 116, h: 28, p: '#fb7185', i: '#fde047', t: 'tulip'},
+  ];
+  for (const fl of flowers) {
+    drawSideFlower(fl.x, fl.baseY, fl.h, fl.p, fl.i, fl.t);
   }
 }
 
 function cartoonDirt(ctx, S) {
   const rng = createRng(1304);
-  ctx.fillStyle = '#85522d';
+  // 2D side-view underground earth cross-section strata with embedded pebbles & fine soil roots
+  ctx.fillStyle = '#7c4d2b';
   ctx.fillRect(0, 0, S, S);
 
-  for (let i = 0; i < 20; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const rx = 12 + rng() * 16;
-    const ry = 8 + rng() * 10;
-    drawWrapped(ctx, (c) => {
-      c.fillStyle = i % 2 === 0 ? 'rgba(101, 58, 28, 0.45)' : 'rgba(161, 108, 63, 0.32)';
-      c.beginPath();
-      c.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
-      c.fill();
-    });
+  // Horizontal undulating sedimentary soil strata seen from the side
+  const strata = [
+    {y: 26, col: '#6d4123'},
+    {y: 62, col: '#8a5834'},
+    {y: 96, col: '#633a1e'},
+  ];
+  for (let i = 0; i < strata.length; i++) {
+    const st = strata[i];
+    ctx.fillStyle = st.col;
+    ctx.beginPath();
+    ctx.moveTo(0, st.y);
+    for (let x = 0; x <= S; x += 6) {
+      ctx.lineTo(x, st.y + Math.sin((x / S) * Math.PI * 2 + i * 1.8) * 4);
+    }
+    ctx.lineTo(S, st.y + 34);
+    ctx.lineTo(0, st.y + 34);
+    ctx.closePath();
+    ctx.fill();
   }
 
-  // Cute pebbles & soil clods
+  // Embedded side-view stones & clay clods
   const pebbles = ['#5c381c', '#a46c3c', '#9ca3af', '#6b7280', '#4a2b13'];
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < 28; i++) {
     const x = rng() * S;
     const y = rng() * S;
-    const rx = 2.5 + rng() * 4.5;
-    const ry = 2 + rng() * 3.5;
+    const rx = 3 + rng() * 5;
+    const ry = 2 + rng() * 3;
     const col = pebbles[i % pebbles.length];
     drawWrapped(ctx, (c) => {
       c.fillStyle = col;
       c.beginPath();
-      c.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+      c.ellipse(x, y, rx, ry, (rng() - 0.5) * 0.4, 0, Math.PI * 2);
       c.fill();
     });
   }
-  for (let i = 0; i < 80; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(42, 22, 10, 0.35)' : 'rgba(217, 174, 126, 0.28)';
+
+  // Delicate downward-hanging underground root fibers
+  ctx.strokeStyle = 'rgba(217, 174, 126, 0.35)';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 10; i++) {
+    const rx = rng() * S;
+    const ry = rng() * S;
+    drawWrapped(ctx, (c) => {
+      c.beginPath();
+      c.moveTo(rx, ry);
+      c.quadraticCurveTo(rx + 4, ry + 8, rx - 2, ry + 16);
+      c.stroke();
+    });
+  }
+
+  for (let i = 0; i < 70; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(42, 22, 10, 0.35)' : 'rgba(217, 174, 126, 0.25)';
     ctx.fillRect(rng() * S, rng() * S, 2, 2);
   }
 }
@@ -1277,50 +1303,64 @@ function cartoonRainbow(ctx, S) {
    ========================================================================== */
 
 function minecraftGrass(ctx, S) {
-  const palette = ['#4b8b25', '#589c2e', '#65ab36', '#72b83e', '#3e771f', '#80c649'];
+  // 2D side-view pixel grass: standing vertical pixel grass blades & sunlit upper tips in layered side rows!
   paintPixelGrid(ctx, S, 16, (x, y) => {
+    const localY = y % 8; // two crisp 8px-tall side-view standing grass tiers
+    const colH = 3 + ((x * 5 + Math.floor(y / 8) * 3) % 4); // blade tip height per column
     const h = hash2d(x, y, 11);
-    if (h > 0.97) return '#facc15'; // tiny pixel dandelion
-    if (h < 0.03) return '#f1f5f9'; // tiny pixel daisy
-    return palette[Math.floor(h * palette.length)];
+    if (localY < 8 - colH) {
+      // Upper sunlit blade tips & airy sunlit green gaps
+      return (x + localY) % 2 === 0 ? '#84cc16' : '#65a30d';
+    }
+    if (localY === 8 - colH) {
+      return h > 0.45 ? '#a3e635' : '#84cc16'; // bright standing pixel blade tips
+    }
+    if (localY >= 6) {
+      return h > 0.5 ? '#2d6a1f' : '#245718'; // shaded standing grass roots at base of row
+    }
+    return h > 0.6 ? '#4ea628' : h > 0.25 ? '#3d8e22' : '#5cb832';
   });
 }
 
 function minecraftSky(ctx, S) {
   paintPixelGrid(ctx, S, 16, (x, y) => {
-    // Classic chunky blocky pixel clouds
-    const inCloudA = y >= 2 && y <= 5 && x >= 1 && x <= 7 && !(y === 2 && (x === 1 || x === 7));
-    const inCloudB = y >= 10 && y <= 13 && x >= 8 && x <= 14 && !(y === 10 && (x === 8 || x === 14));
+    // 2D side-view blocky cumulus clouds with flat bottom & domed top
+    const inCloudA = y >= 2 && y <= 5 && x >= 1 && x <= 7 && !(y === 2 && (x <= 2 || x >= 6));
+    const inCloudB = y >= 10 && y <= 13 && x >= 8 && x <= 14 && !(y === 10 && (x <= 9 || x >= 13));
     if (inCloudA || inCloudB) {
-      if ((inCloudA && y === 5) || (inCloudB && y === 13)) return '#dbeafe';
+      if ((inCloudA && y === 5) || (inCloudB && y === 13)) return '#cbd5f5';
       if ((inCloudA && y === 2) || (inCloudB && y === 10)) return '#ffffff';
       return hash2d(x, y, 22) > 0.7 ? '#f1f5f9' : '#ffffff';
     }
     const n = hash2d(x, y, 21);
-    if (n > 0.85) return '#84b7ff';
-    if (n < 0.15) return '#6da3f8';
-    return '#79adff';
+    if (y > 11) return n > 0.5 ? '#93c5fd' : '#82b8fc';
+    if (n > 0.82) return '#67a5fa';
+    return '#5596f6';
   });
 }
 
 function minecraftSand(ctx, S) {
   const palette = ['#dfd39e', '#d6c88d', '#e6dca8', '#cbbd81', '#ece3b6', '#c2b375'];
   paintPixelGrid(ctx, S, 16, (x, y) => {
-    const ripple = (x + y * 2) % 8 === 0 ? 1 : 0;
+    // 2D side-view horizontal sand dune strata
+    const crest = (y + Math.round(Math.sin((x / 16) * Math.PI * 2))) % 8;
     const h = hash2d(x, y, 31);
-    const idx = Math.min(palette.length - 1, Math.floor(h * 5) + ripple);
+    if (crest === 0) return '#f3ebc4';
+    if (crest === 1) return '#e6dca8';
+    const idx = Math.min(palette.length - 1, Math.floor(h * 5));
     return palette[idx];
   });
 }
 
 function minecraftWater(ctx, S) {
   paintPixelGrid(ctx, S, 16, (x, y) => {
-    const band = (y + Math.floor(x / 4)) % 4;
+    // 2D side-view pixel ocean waves with bright horizontal foam crests
+    const waveY = (y + Math.round(Math.sin((x / 16) * Math.PI * 4) * 0.8)) % 8;
     const h = hash2d(x, y, 41);
-    if (band === 0 && h > 0.42) return '#68a4ff';
-    if (band === 0 && h > 0.2) return '#93c5fd';
-    if (band === 2 && h < 0.45) return '#2258cc';
-    return h > 0.5 ? '#3574ec' : '#2a65de';
+    if (waveY === 0) return h > 0.35 ? '#e0f2fe' : '#bae6fd';
+    if (waveY === 1) return '#60a5fa';
+    if (waveY >= 6) return '#1d4ed8';
+    return h > 0.5 ? '#3b82f6' : '#2563eb';
   });
 }
 
@@ -1495,20 +1535,32 @@ function minecraftLeaves(ctx, S) {
 }
 
 function minecraftFlowers(ctx, S) {
+  // 2D side-view pixel flowers on standing green stems rising from standing pixel grass
   paintPixelGrid(ctx, S, 16, (x, y) => {
-    const centers = [
-      [3, 3, '#f43f5e'],
-      [11, 4, '#facc15'],
-      [7, 10, '#c084fc'],
-      [13, 12, '#38bdf8'],
-      [2, 13, '#ffffff'],
+    const stems = [
+      {x: 3, topY: 2, botY: 7, col: '#f43f5e'},
+      {x: 11, topY: 2, botY: 7, col: '#facc15'},
+      {x: 7, topY: 10, botY: 15, col: '#c084fc'},
+      {x: 14, topY: 10, botY: 15, col: '#38bdf8'},
     ];
-    for (const [fx, fy, col] of centers) {
-      if (x === fx && y === fy) return '#fde047';
-      if (Math.abs(x - fx) + Math.abs(y - fy) === 1) return col;
+    for (const fl of stems) {
+      // Blossom head at top of stem
+      if (x === fl.x && y === fl.topY) return '#fef08a';
+      if (
+        (Math.abs(x - fl.x) === 1 && y === fl.topY) ||
+        (x === fl.x && y === fl.topY - 1)
+      ) {
+        return fl.col;
+      }
+      // Vertical green stem
+      if (x === fl.x && y > fl.topY && y <= fl.botY) return '#15803d';
+      // Small side leaf pixel on stem
+      if (y === fl.topY + 2 && x === fl.x + 1) return '#22c55e';
     }
-    const g = ['#488a24', '#569c2d', '#3e771f', '#64ab36'];
-    return g[Math.floor(hash2d(x, y, 133) * g.length)];
+    const localY = y % 8;
+    const h = hash2d(x, y, 133);
+    if (localY >= 5) return h > 0.5 ? '#3d8e22' : '#2d6a1f';
+    return h > 0.5 ? '#5cb832' : '#4ea628';
   });
 }
 
@@ -1568,42 +1620,72 @@ function minecraftRainbow(ctx, S) {
 
 function realGrass(ctx, S) {
   const rng = createRng(201);
-  // Deep natural turf shadow base
-  ctx.fillStyle = '#2d5a24';
+  // 2D side-view painterly standing meadow grass: deep shaded earth/grass undergrowth -> hundreds of upright tall sunlit grass blades!
+  const bg = ctx.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#367527');
+  bg.addColorStop(0.5, '#26581c');
+  bg.addColorStop(1, '#183d13');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
 
-  // Soft mossy soil variation
-  for (let i = 0; i < 24; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const r = 12 + rng() * 20;
-    const col = i % 2 === 0 ? 'rgba(65, 118, 44, 0.36)' : 'rgba(28, 62, 22, 0.34)';
+  // 4 overlapping horizontal side-view meadow bands so grass ALWAYS stands upright from bottom to top
+  const rows = 4;
+  const rowH = S / rows;
+  const bladeTones = [
+    ['#153811', '#27611d', '#549c36'],
+    ['#1d4a16', '#367d27', '#74b848'],
+    ['#24591b', '#448f2f', '#8fcc56'],
+    ['#183f12', '#2f6d22', '#64ab3f'],
+  ];
+
+  for (let r = 0; r < rows; r++) {
+    const baseY = (r + 1) * rowH + 6;
+    // Soft mossy root shadow strip at bottom of each grass tier
     drawWrapped(ctx, (c) => {
-      const g = c.createRadialGradient(x, y, 1, x, y, r);
-      g.addColorStop(0, col);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g;
-      c.beginPath();
-      c.arc(x, y, r, 0, Math.PI * 2);
-      c.fill();
+      const sh = c.createLinearGradient(0, baseY - 14, 0, baseY);
+      sh.addColorStop(0, 'rgba(18, 46, 14, 0)');
+      sh.addColorStop(1, 'rgba(16, 40, 12, 0.45)');
+      c.fillStyle = sh;
+      c.fillRect(0, baseY - 14, S, 14);
     });
+
+    // Dense realistic upright standing grass blades curving gracefully upward
+    const count = 68;
+    for (let i = 0; i < count; i++) {
+      const bx = (i / count) * S + (rng() - 0.5) * 3.5;
+      const h = 18 + rng() * 24;
+      const lean = (rng() - 0.5) * 10;
+      const halfW = 1.0 + rng() * 1.15;
+      const [c0, c1, c2] = bladeTones[Math.floor(rng() * bladeTones.length)];
+      drawWrapped(ctx, (c) => {
+        const g = c.createLinearGradient(bx, baseY, bx + lean, baseY - h);
+        g.addColorStop(0, c0);
+        g.addColorStop(0.55, c1);
+        g.addColorStop(1, c2);
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(bx - halfW, baseY);
+        c.quadraticCurveTo(bx + lean * 0.35 - halfW * 0.4, baseY - h * 0.55, bx + lean, baseY - h);
+        c.quadraticCurveTo(bx + lean * 0.35 + halfW * 0.4, baseY - h * 0.55, bx + halfW, baseY);
+        c.closePath();
+        c.fill();
+      });
+    }
   }
 
-  // Dense overlapping realistic fine grass blades (dark underside -> sunlit tips)
-  const shades = ['#1e4618', '#2f6b24', '#3f842c', '#539c36', '#6eb444', '#8cc757', '#4c7c28'];
-  for (let i = 0; i < 340; i++) {
+  // Fine sunlit golden-green upright blade highlights
+  for (let i = 0; i < 60; i++) {
     const x = rng() * S;
     const y = rng() * S;
-    const h = 6 + rng() * 11;
-    const lean = (rng() - 0.5) * 7;
-    const col = shades[Math.floor(rng() * shades.length)];
+    const h = 10 + rng() * 14;
+    const lean = (rng() - 0.5) * 6;
     drawWrapped(ctx, (c) => {
-      c.strokeStyle = col;
-      c.lineWidth = 0.8 + rng() * 1.1;
+      c.strokeStyle = i % 3 === 0 ? 'rgba(190, 232, 110, 0.72)' : 'rgba(138, 200, 86, 0.65)';
+      c.lineWidth = 0.85;
       c.lineCap = 'round';
       c.beginPath();
       c.moveTo(x, y);
-      c.quadraticCurveTo(x + lean * 0.45, y - h * 0.55, x + lean, y - h);
+      c.quadraticCurveTo(x + lean * 0.4, y - h * 0.55, x + lean, y - h);
       c.stroke();
     });
   }
@@ -1611,48 +1693,40 @@ function realGrass(ctx, S) {
 
 function realSky(ctx, S) {
   const rng = createRng(202);
-  // Natural cerulean daytime sky
+  // Natural 2D side-view daytime sky: deep azure zenith above -> bright sunlit horizon mist below
   const grad = ctx.createLinearGradient(0, 0, 0, S);
-  grad.addColorStop(0, '#3b8fd9');
-  grad.addColorStop(0.5, '#5daee8');
-  grad.addColorStop(1, '#3b8fd9');
+  grad.addColorStop(0, '#2e84d2');
+  grad.addColorStop(0.55, '#62b1ea');
+  grad.addColorStop(1, '#a9daf7');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, S, S);
 
-  // Volumetric soft airbrushed clouds (layered shadow + warm sunlit highlights)
-  const drawSoftCloud = (cx, cy, puffs) => {
-    // Cool ambient underside shadow
-    for (const p of puffs) {
-      drawWrapped(ctx, (c) => {
-        const g = c.createRadialGradient(
-          cx + p.dx,
-          cy + p.dy + 4,
-          p.r * 0.15,
-          cx + p.dx,
-          cy + p.dy + 4,
-          p.r * 1.15,
-        );
-        g.addColorStop(0, 'rgba(186, 212, 238, 0.55)');
-        g.addColorStop(1, 'rgba(186, 212, 238, 0)');
-        c.fillStyle = g;
-        c.beginPath();
-        c.arc(cx + p.dx, cy + p.dy + 4, p.r * 1.15, 0, Math.PI * 2);
-        c.fill();
-      });
-    }
-    // Bright sunlit vapor puffs
+  // Volumetric 2D side-view cumulus clouds with flat shaded cloud bottoms & bright sunlit upper domes
+  const drawSideCumulus = (cx, cy, puffs, baseW) => {
+    // Soft flat cool-blue underside shadow bar
+    drawWrapped(ctx, (c) => {
+      const sg = c.createLinearGradient(cx, cy - 2, cx, cy + 9);
+      sg.addColorStop(0, 'rgba(162, 194, 224, 0.65)');
+      sg.addColorStop(1, 'rgba(162, 194, 224, 0)');
+      c.fillStyle = sg;
+      c.beginPath();
+      c.ellipse(cx, cy + 3, baseW, 6.5, 0, 0, Math.PI * 2);
+      c.fill();
+    });
+
+    // Sunlit puffy upper vapor domes
     for (const p of puffs) {
       drawWrapped(ctx, (c) => {
         const g = c.createRadialGradient(
           cx + p.dx - 2,
-          cy + p.dy - 2,
+          cy + p.dy - 3,
           p.r * 0.1,
           cx + p.dx,
           cy + p.dy,
           p.r,
         );
-        g.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-        g.addColorStop(0.6, 'rgba(248, 252, 255, 0.55)');
+        g.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+        g.addColorStop(0.58, 'rgba(244, 250, 255, 0.72)');
         g.addColorStop(1, 'rgba(255, 255, 255, 0)');
         c.fillStyle = g;
         c.beginPath();
@@ -1660,28 +1734,49 @@ function realSky(ctx, S) {
         c.fill();
       });
     }
+
+    // Crisp horizontal flat cumulus base highlight
+    drawWrapped(ctx, (c) => {
+      const bg = c.createLinearGradient(cx - baseW, cy, cx + baseW, cy);
+      bg.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      bg.addColorStop(0.2, 'rgba(235, 245, 255, 0.8)');
+      bg.addColorStop(0.8, 'rgba(235, 245, 255, 0.8)');
+      bg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      c.fillStyle = bg;
+      c.fillRect(cx - baseW, cy - 1, baseW * 2, 5);
+    });
   };
 
-  drawSoftCloud(36, 36, [
-    {dx: -16, dy: 2, r: 16},
-    {dx: -2, dy: -6, r: 21},
-    {dx: 14, dy: -2, r: 18},
-    {dx: 24, dy: 4, r: 14},
-  ]);
-  drawSoftCloud(98, 92, [
-    {dx: -18, dy: 3, r: 15},
-    {dx: 0, dy: -4, r: 20},
-    {dx: 16, dy: 1, r: 16},
-  ]);
+  drawSideCumulus(
+    36,
+    40,
+    [
+      {dx: -16, dy: -2, r: 13},
+      {dx: -3, dy: -9, r: 17},
+      {dx: 12, dy: -6, r: 15},
+      {dx: 22, dy: -1, r: 11},
+    ],
+    28,
+  );
+  drawSideCumulus(
+    98,
+    96,
+    [
+      {dx: -15, dy: -1, r: 12},
+      {dx: 0, dy: -8, r: 16},
+      {dx: 14, dy: -3, r: 13},
+    ],
+    24,
+  );
 
-  // Subtle high-altitude cirrus wisps
-  for (let i = 0; i < 8; i++) {
+  // Delicate horizontal cirrus streaks across the side-view sky
+  for (let i = 0; i < 6; i++) {
     const x = rng() * S;
     const y = rng() * S;
     drawWrapped(ctx, (c) => {
-      c.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      c.fillStyle = 'rgba(255, 255, 255, 0.14)';
       c.beginPath();
-      c.ellipse(x, y, 22 + rng() * 14, 3 + rng() * 3, -0.1, 0, Math.PI * 2);
+      c.ellipse(x, y, 24 + rng() * 14, 2.2 + rng() * 1.8, 0, 0, Math.PI * 2);
       c.fill();
     });
   }
@@ -1689,34 +1784,47 @@ function realSky(ctx, S) {
 
 function realSand(ctx, S) {
   const rng = createRng(203);
+  // 2D side-view layered desert/beach dunes with warm sunlit ridges & natural shaded sand slopes
   ctx.fillStyle = '#dec28d';
   ctx.fillRect(0, 0, S, S);
 
-  // Soft wind-sculpted dune undulations
   for (let row = 0; row < 4; row++) {
-    const y0 = row * 32;
-    const g = ctx.createLinearGradient(0, y0, 0, y0 + 32);
-    g.addColorStop(0, 'rgba(255, 245, 222, 0.34)');
-    g.addColorStop(0.45, 'rgba(180, 140, 82, 0.22)');
-    g.addColorStop(1, 'rgba(255, 245, 222, 0.34)');
+    const y0 = row * 32 + 12;
+    const phase = row * 1.5;
+    const g = ctx.createLinearGradient(0, y0 - 8, 0, y0 + 28);
+    g.addColorStop(0, '#f7e5be');
+    g.addColorStop(0.25, '#e2c184');
+    g.addColorStop(0.75, '#c49d5e');
+    g.addColorStop(1, '#b68c4c');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(0, y0);
-    for (let x = 0; x <= S; x += 6) {
-      ctx.lineTo(x, y0 + Math.sin((x / S) * Math.PI * 2 + row * 1.4) * 5);
+    for (let x = 0; x <= S; x += 4) {
+      ctx.lineTo(x, y0 + Math.sin((x / S) * Math.PI * 2 + phase) * 6.5);
     }
-    ctx.lineTo(S, y0 + 32);
-    ctx.lineTo(0, y0 + 32);
+    ctx.lineTo(S, y0 + 36);
+    ctx.lineTo(0, y0 + 36);
     ctx.closePath();
     ctx.fill();
+
+    // Sunlit warm dune crest edge
+    ctx.strokeStyle = 'rgba(255, 250, 232, 0.65)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const y = y0 + Math.sin((x / S) * Math.PI * 2 + phase) * 6.5;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
 
-  // Hundreds of fine natural quartz & shell mineral grains
+  // Fine natural quartz & shell mineral grains
   const grains = ['#b8965d', '#a6824b', '#f6e7c5', '#8c693a', '#e8d09e', '#ffffff', '#6e522d'];
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 550; i++) {
     ctx.fillStyle = grains[Math.floor(rng() * grains.length)];
-    ctx.globalAlpha = 0.25 + rng() * 0.55;
-    const sz = 0.7 + rng() * 1.3;
+    ctx.globalAlpha = 0.24 + rng() * 0.45;
+    const sz = 0.7 + rng() * 1.2;
     ctx.fillRect(rng() * S, rng() * S, sz, sz);
   }
   ctx.globalAlpha = 1;
@@ -1724,61 +1832,70 @@ function realSand(ctx, S) {
 
 function realWater(ctx, S) {
   const rng = createRng(204);
-  // Deep sunlit sea blue-teal base
-  ctx.fillStyle = '#0e7490';
+  // 2D side-view painterly ocean waves (layered translucent sea swells with sunlit crests & frothy foam, NOT top-down pool!)
+  const bg = ctx.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#0ea5e9');
+  bg.addColorStop(0.5, '#0369a1');
+  bg.addColorStop(1, '#0c4a6e');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
 
-  // Translucent depth currents
-  for (let i = 0; i < 14; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const r = 18 + rng() * 24;
-    const col = i % 2 === 0 ? 'rgba(6, 182, 212, 0.28)' : 'rgba(8, 51, 68, 0.28)';
-    drawWrapped(ctx, (c) => {
-      const g = c.createRadialGradient(x, y, 2, x, y, r);
-      g.addColorStop(0, col);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g;
-      c.beginPath();
-      c.arc(x, y, r, 0, Math.PI * 2);
-      c.fill();
-    });
-  }
-
-  // Organic sunlit caustic light webs
-  const nodes = [
-    [16, 18], [58, 12], [102, 22],
-    [32, 54], [82, 48], [118, 62],
-    [14, 92], [64, 88], [106, 98],
-    [42, 122], [92, 120],
+  const swells = [
+    {y0: 24, amp: 7, shift: 0, cTop: '#38bdf8', cBot: '#0369a1'},
+    {y0: 56, amp: 8, shift: 26, cTop: '#0ea5e9', cBot: '#075985'},
+    {y0: 88, amp: 7.5, shift: 12, cTop: '#0284c7', cBot: '#0c4a6e'},
+    {y0: 120, amp: 7, shift: 44, cTop: '#0ea5e9', cBot: '#082f49'},
   ];
-  for (const [cx, cy] of nodes) {
-    drawWrapped(ctx, (c) => {
-      c.strokeStyle = 'rgba(165, 243, 252, 0.38)';
-      c.lineWidth = 2.4;
-      c.beginPath();
-      c.ellipse(cx, cy, 22, 14, 0.25, 0, Math.PI * 2);
-      c.stroke();
 
-      c.strokeStyle = 'rgba(236, 254, 255, 0.55)';
-      c.lineWidth = 1.1;
-      c.beginPath();
-      c.ellipse(cx + 1, cy - 1, 20, 12, 0.25, 0.2, Math.PI * 1.2);
-      c.stroke();
-    });
-  }
-
-  // Soft specular sunlight glints
-  for (let i = 0; i < 22; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const g = ctx.createRadialGradient(x, y, 0.5, x, y, 4.5);
-    g.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  for (const sw of swells) {
+    const g = ctx.createLinearGradient(0, sw.y0 - sw.amp, 0, sw.y0 + 30);
+    g.addColorStop(0, sw.cTop);
+    g.addColorStop(0.45, '#0369a1');
+    g.addColorStop(1, sw.cBot);
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    ctx.moveTo(0, sw.y0);
+    for (let x = 0; x <= S; x += 4) {
+      const t = ((x + sw.shift) / S) * Math.PI * 4;
+      const y = sw.y0 - Math.sin(t) * sw.amp - Math.sin(t * 2) * 1.6;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(S, sw.y0 + 36);
+    ctx.lineTo(0, sw.y0 + 36);
+    ctx.closePath();
     ctx.fill();
+
+    // Sunlit cyan-turquoise translucent wave crest
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const t = ((x + sw.shift) / S) * Math.PI * 4;
+      const y = sw.y0 - Math.sin(t) * sw.amp - Math.sin(t * 2) * 1.6 + 1.8;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Delicate lacy white seafoam rim along the top of the wave
+    ctx.strokeStyle = 'rgba(240, 249, 255, 0.88)';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const t = ((x + sw.shift) / S) * Math.PI * 4;
+      const y = sw.y0 - Math.sin(t) * sw.amp - Math.sin(t * 2) * 1.6;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  // Subtle horizontal sunlit water shimmer highlights
+  for (let i = 0; i < 24; i++) {
+    const x = rng() * S;
+    const y = rng() * S;
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.45)';
+    ctx.fillRect(x, y, 4 + rng() * 7, 1.1);
   }
 }
 
@@ -1829,46 +1946,51 @@ function realFire(ctx, S) {
 
 function realSnow(ctx, S) {
   const rng = createRng(206);
-  ctx.fillStyle = '#edf5fc';
+  // 2D side-view rolling alpine snowdrifts with soft sky-blue lee shadows and bright sunlit ridges
+  ctx.fillStyle = '#dbeafe';
   ctx.fillRect(0, 0, S, S);
 
-  // Soft sunlit alpine snowdrifts with cool ambient sky-blue shadows
-  for (let i = 0; i < 16; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const rx = 20 + rng() * 24;
-    const ry = 10 + rng() * 14;
-    const isShadow = i % 2 === 0;
-    drawWrapped(ctx, (c) => {
-      c.save();
-      c.translate(x, y);
-      c.scale(1, ry / rx);
-      const g = c.createRadialGradient(0, 0, 1, 0, 0, rx);
-      g.addColorStop(0, isShadow ? 'rgba(148, 187, 224, 0.34)' : 'rgba(255, 255, 255, 0.82)');
-      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      c.fillStyle = g;
-      c.beginPath();
-      c.arc(0, 0, rx, 0, Math.PI * 2);
-      c.fill();
-      c.restore();
-    });
+  for (let row = 0; row < 3; row++) {
+    const y0 = row * 42 + 18;
+    const phase = row * 2.1;
+    const g = ctx.createLinearGradient(0, y0 - 8, 0, y0 + 38);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.35, '#f0f7ff');
+    g.addColorStop(1, '#c7def5');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    for (let x = 0; x <= S; x += 4) {
+      ctx.lineTo(x, y0 + Math.sin((x / S) * Math.PI * 2 + phase) * 8);
+    }
+    ctx.lineTo(S, y0 + 46);
+    ctx.lineTo(0, y0 + 46);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sunlit powdery crest rim
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const y = y0 + Math.sin((x / S) * Math.PI * 2 + phase) * 8;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }
 
-  // Powdery micro-grain
-  for (let i = 0; i < 380; i++) {
-    ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#cbdcf0';
+  // Powdery micro-grain & diamond-dust ice glints
+  for (let i = 0; i < 300; i++) {
+    ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#bfd8f2';
     ctx.globalAlpha = 0.25 + rng() * 0.45;
     ctx.fillRect(rng() * S, rng() * S, 1.1, 1.1);
   }
   ctx.globalAlpha = 1;
-
-  // Crisp sunlit diamond-dust ice glints
-  for (let i = 0; i < 18; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
+  for (let i = 0; i < 16; i++) {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+    ctx.arc(rng() * S, rng() * S, 1.3, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -2080,66 +2202,66 @@ function realNight(ctx, S) {
 
 function realLava(ctx, S) {
   const rng = createRng(211);
-  // White-hot & orange molten fissure bed
-  ctx.fillStyle = '#ea580c';
+  // 2D side-view glowing flowing magma bands & volcanic crust ledges
+  const bg = ctx.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#f97316');
+  bg.addColorStop(0.5, '#dc2626');
+  bg.addColorStop(1, '#7f1d1d');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
 
-  for (let i = 0; i < 16; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const r = 14 + rng() * 18;
+  for (let row = 0; row < 4; row++) {
+    const y0 = row * 32 + 16;
+    const phase = row * 1.9;
+    const g = ctx.createLinearGradient(0, y0 - 6, 0, y0 + 28);
+    g.addColorStop(0, '#fde047');
+    g.addColorStop(0.22, '#f97316');
+    g.addColorStop(0.7, '#991b1b');
+    g.addColorStop(1, '#450a0a');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    for (let x = 0; x <= S; x += 4) {
+      ctx.lineTo(x, y0 + Math.sin((x / S) * Math.PI * 2 + phase) * 5.5);
+    }
+    ctx.lineTo(S, y0 + 34);
+    ctx.lineTo(0, y0 + 34);
+    ctx.closePath();
+    ctx.fill();
+
+    // Superheated incandescent vein crest
+    ctx.strokeStyle = 'rgba(255, 250, 200, 0.78)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 4) {
+      const y = y0 + Math.sin((x / S) * Math.PI * 2 + phase) * 5.5;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  // Dark cooling volcanic basalt ledges seen horizontally in side profile
+  for (const pl of [
+    {x: 24, y: 28, rx: 18, ry: 5},
+    {x: 86, y: 58, rx: 21, ry: 5.5},
+    {x: 38, y: 92, rx: 19, ry: 5},
+    {x: 102, y: 120, rx: 16, ry: 4.5},
+  ]) {
     drawWrapped(ctx, (c) => {
-      const g = c.createRadialGradient(x, y, 1, x, y, r);
-      g.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
-      g.addColorStop(0.5, 'rgba(249, 115, 22, 0.55)');
-      g.addColorStop(1, 'rgba(220, 38, 38, 0)');
-      c.fillStyle = g;
+      c.fillStyle = '#1c1917';
       c.beginPath();
-      c.arc(x, y, r, 0, Math.PI * 2);
+      c.ellipse(pl.x, pl.y, pl.rx, pl.ry, 0, 0, Math.PI * 2);
       c.fill();
+      c.strokeStyle = 'rgba(234, 88, 12, 0.6)';
+      c.lineWidth = 1.2;
+      c.stroke();
     });
   }
 
-  // Rough dark cooling volcanic basalt plates with glowing heat edges
-  const plates = [
-    {x: 22, y: 22, rx: 20, ry: 15, rot: 0.25},
-    {x: 78, y: 18, rx: 24, ry: 15, rot: -0.18},
-    {x: 122, y: 38, rx: 17, ry: 19, rot: 0.12},
-    {x: 42, y: 66, rx: 24, ry: 16, rot: -0.22},
-    {x: 98, y: 74, rx: 22, ry: 17, rot: 0.16},
-    {x: 18, y: 108, rx: 19, ry: 16, rot: -0.1},
-    {x: 72, y: 112, rx: 23, ry: 15, rot: 0.14},
-  ];
-  for (const pl of plates) {
-    drawWrapped(ctx, (c) => {
-      c.save();
-      c.translate(pl.x, pl.y);
-      c.rotate(pl.rot);
-      // Glowing ember rim
-      const glow = c.createRadialGradient(0, 0, pl.rx * 0.6, 0, 0, pl.rx + 5);
-      glow.addColorStop(0, 'rgba(220, 38, 38, 0.9)');
-      glow.addColorStop(1, 'rgba(220, 38, 38, 0)');
-      c.fillStyle = glow;
-      c.beginPath();
-      c.ellipse(0, 0, pl.rx + 5, pl.ry + 5, 0, 0, Math.PI * 2);
-      c.fill();
-
-      // Dark rough volcanic crust
-      const crust = c.createRadialGradient(-4, -4, 2, 0, 0, pl.rx);
-      crust.addColorStop(0, '#363230');
-      crust.addColorStop(0.7, '#1c1917');
-      crust.addColorStop(1, '#451a03');
-      c.fillStyle = crust;
-      c.beginPath();
-      c.ellipse(0, 0, pl.rx, pl.ry, 0, 0, Math.PI * 2);
-      c.fill();
-      c.restore();
-    });
-  }
-
-  for (let i = 0; i < 240; i++) {
-    ctx.fillStyle = i % 5 === 0 ? 'rgba(251, 146, 60, 0.25)' : 'rgba(12, 10, 9, 0.35)';
-    ctx.fillRect(rng() * S, rng() * S, 1.4, 1.4);
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = i % 4 === 0 ? 'rgba(254, 240, 138, 0.35)' : 'rgba(28, 25, 23, 0.35)';
+    ctx.fillRect(rng() * S, rng() * S, 1.3, 1.3);
   }
 }
 
@@ -2235,77 +2357,109 @@ function realBark(ctx, S) {
 
 function realLeaves(ctx, S) {
   const rng = createRng(214);
-  ctx.fillStyle = '#103b19';
+  // 2D side-view painterly tree canopy foliage boughs (sunlit top crowns -> shaded lower canopy undersides)
+  ctx.fillStyle = '#0e3616';
   ctx.fillRect(0, 0, S, S);
 
-  const drawBotanicalLeaf = (x, y, rx, ry, rot, dark, light) => {
+  const drawSideBough = (cx, cy, r) => {
     drawWrapped(ctx, (c) => {
-      c.save();
-      c.translate(x, y);
-      c.rotate(rot);
-      const g = c.createLinearGradient(-rx, -ry, rx, ry);
-      g.addColorStop(0, light);
-      g.addColorStop(0.55, dark);
-      g.addColorStop(1, '#0e3616');
-      c.fillStyle = g;
+      // Shaded lower canopy body
+      const sh = c.createRadialGradient(cx, cy + r * 0.2, 2, cx, cy + r * 0.2, r * 1.15);
+      sh.addColorStop(0, '#144c20');
+      sh.addColorStop(0.7, '#0d3415');
+      sh.addColorStop(1, 'rgba(10, 40, 16, 0)');
+      c.fillStyle = sh;
       c.beginPath();
-      c.moveTo(-rx, 0);
-      c.bezierCurveTo(-rx * 0.4, -ry * 1.3, rx * 0.4, -ry * 1.15, rx, 0);
-      c.bezierCurveTo(rx * 0.4, ry * 1.15, -rx * 0.4, ry * 1.3, -rx, 0);
-      c.closePath();
+      c.arc(cx, cy + r * 0.2, r * 1.15, 0, Math.PI * 2);
       c.fill();
-      c.strokeStyle = 'rgba(220, 252, 231, 0.28)';
-      c.lineWidth = 0.8;
-      c.beginPath();
-      c.moveTo(-rx * 0.8, 0);
-      c.lineTo(rx * 0.85, 0);
-      c.stroke();
-      c.restore();
+
+      // Layered individual hanging/spreading botanical leaves in side profile
+      for (let i = 0; i < 12; i++) {
+        const ang = -Math.PI + (i / 11) * Math.PI * 1.35 - 0.15;
+        const lx = cx + Math.cos(ang) * (r * 0.55);
+        const ly = cy + Math.sin(ang) * (r * 0.42);
+        const isTop = ly < cy - 2;
+        c.save();
+        c.translate(lx, ly);
+        c.rotate(ang * 0.6);
+        c.fillStyle = isTop ? (i % 2 === 0 ? '#68bf4c' : '#4aa33c') : (i % 2 === 0 ? '#277a2e' : '#1b5d22');
+        c.beginPath();
+        c.ellipse(0, 0, 6.2, 3.3, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
     });
   };
 
-  for (let i = 0; i < 42; i++) {
-    drawBotanicalLeaf(rng() * S, rng() * S, 10 + rng() * 6, 5 + rng() * 3, rng() * Math.PI * 2, '#165323', '#237532');
-  }
-  for (let i = 0; i < 36; i++) {
-    drawBotanicalLeaf(rng() * S, rng() * S, 9 + rng() * 5, 4.5 + rng() * 2.5, rng() * Math.PI * 2, '#227a30', '#48a842');
-  }
-  for (let i = 0; i < 20; i++) {
-    drawBotanicalLeaf(rng() * S, rng() * S, 8 + rng() * 4, 4 + rng() * 2, rng() * Math.PI * 2, '#3a9b3c', '#82d158');
+  for (let row = 0; row < 4; row++) {
+    const cy = row * 32 + 18;
+    for (let col = 0; col < 3; col++) {
+      const cx = (col * 44 + (row % 2) * 22 + (rng() - 0.5) * 6 + S) % S;
+      drawSideBough(cx, cy, 16 + rng() * 4);
+    }
   }
 }
 
 function realFlowers(ctx, S) {
-  const rng = createRng(215);
-  realLeaves(ctx, S);
+  // 2D side-view painterly wildflower meadow: standing grass blades + upright flower stems with side leaves & side-profile blooms!
+  realGrass(ctx, S);
+
   const palettes = [
-    ['#ec4899', '#fbcfe8', '#fde047'],
-    ['#f43f5e', '#fecdd3', '#fef08a'],
-    ['#a855f7', '#e9d5ff', '#fde047'],
-    ['#fb923c', '#ffedd5', '#7c2d12'],
-    ['#ffffff', '#e0f2fe', '#f59e0b'],
+    ['#db2777', '#fbcfe8', '#fde047'],
+    ['#e11d48', '#fecdd3', '#fef08a'],
+    ['#9333ea', '#e9d5ff', '#fde047'],
+    ['#ea580c', '#ffedd5', '#7c2d12'],
+    ['#e0f2fe', '#ffffff', '#f59e0b'],
   ];
-  for (let i = 0; i < 14; i++) {
-    const x = rng() * S;
-    const y = rng() * S;
-    const r = 6 + rng() * 5;
-    const [pDark, pLight, center] = palettes[i % palettes.length];
+
+  const stalks = [
+    {x: 16, baseY: 58, h: 30, idx: 0},
+    {x: 48, baseY: 54, h: 26, idx: 4},
+    {x: 82, baseY: 60, h: 32, idx: 1},
+    {x: 114, baseY: 54, h: 26, idx: 2},
+    {x: 30, baseY: 120, h: 30, idx: 3},
+    {x: 66, baseY: 124, h: 28, idx: 0},
+    {x: 100, baseY: 118, h: 31, idx: 4},
+  ];
+
+  for (const st of stalks) {
+    const [pDark, pLight, center] = palettes[st.idx % palettes.length];
+    const sway = (st.idx % 2 === 0 ? 1 : -1) * 3.5;
     drawWrapped(ctx, (c) => {
-      for (let p = 0; p < 7; p++) {
-        const ang = (p * Math.PI * 2) / 7;
-        const px = x + Math.cos(ang) * r * 0.62;
-        const py = y + Math.sin(ang) * r * 0.62;
-        const g = c.createRadialGradient(px, py, 0.5, px, py, r * 0.55);
+      const fx = st.x + sway;
+      const fy = st.baseY - st.h;
+      // Upright curved natural stem
+      c.strokeStyle = '#1b541b';
+      c.lineWidth = 1.9;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(st.x, st.baseY);
+      c.quadraticCurveTo(st.x + sway * 0.4, st.baseY - st.h * 0.5, fx, fy);
+      c.stroke();
+
+      // Side-view narrow stem leaves
+      c.fillStyle = '#2d7a26';
+      c.beginPath();
+      c.ellipse(st.x - 4, st.baseY - st.h * 0.42, 4.8, 1.7, -0.55, 0, Math.PI * 2);
+      c.ellipse(st.x + 4.5, st.baseY - st.h * 0.54, 4.5, 1.6, 0.55, 0, Math.PI * 2);
+      c.fill();
+
+      // Painterly side-profile flower blossom facing slightly upward
+      for (let p = 0; p < 5; p++) {
+        const ang = -Math.PI + (p / 4) * Math.PI;
+        const px = fx + Math.cos(ang) * 5.0;
+        const py = fy + Math.sin(ang) * 3.0 - 1.2;
+        const g = c.createRadialGradient(px, py - 1, 0.5, px, py, 4.2);
         g.addColorStop(0, pLight);
         g.addColorStop(1, pDark);
         c.fillStyle = g;
         c.beginPath();
-        c.arc(px, py, r * 0.52, 0, Math.PI * 2);
+        c.ellipse(px, py, 3.8, 2.5, ang * 0.6, 0, Math.PI * 2);
         c.fill();
       }
       c.fillStyle = center;
       c.beginPath();
-      c.arc(x, y, r * 0.36, 0, Math.PI * 2);
+      c.ellipse(fx, fy, 3.2, 2.0, 0, 0, Math.PI * 2);
       c.fill();
     });
   }
@@ -2313,27 +2467,43 @@ function realFlowers(ctx, S) {
 
 function realDirt(ctx, S) {
   const rng = createRng(216);
+  // 2D side-view underground soil cross-section strata with embedded pebbles & root tendrils
   ctx.fillStyle = '#5a3a22';
   ctx.fillRect(0, 0, S, S);
-  for (let i = 0; i < 30; i++) {
+
+  const bands = ['#4b2e19', '#674328', '#52341e', '#724c2e'];
+  for (let row = 0; row < 4; row++) {
+    const y0 = row * 32;
+    ctx.fillStyle = bands[row];
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    for (let x = 0; x <= S; x += 6) {
+      ctx.lineTo(x, y0 + Math.sin((x / S) * Math.PI * 2 + row * 1.5) * 4);
+    }
+    ctx.lineTo(S, y0 + 36);
+    ctx.lineTo(0, y0 + 36);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  for (let i = 0; i < 20; i++) {
     const x = rng() * S;
     const y = rng() * S;
-    const r = 10 + rng() * 18;
+    const rx = 3 + rng() * 5;
+    const ry = 2 + rng() * 3;
     drawWrapped(ctx, (c) => {
-      const g = c.createRadialGradient(x, y, 1, x, y, r);
-      g.addColorStop(0, i % 2 === 0 ? 'rgba(42, 24, 12, 0.45)' : 'rgba(130, 88, 52, 0.35)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g;
+      c.fillStyle = i % 3 === 0 ? '#78716c' : '#3d2413';
       c.beginPath();
-      c.arc(x, y, r, 0, Math.PI * 2);
+      c.ellipse(x, y, rx, ry, (rng() - 0.5) * 0.4, 0, Math.PI * 2);
       c.fill();
     });
   }
+
   const specks = ['#3a2212', '#7a5234', '#9c734e', '#4d301a', '#8c857d'];
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 420; i++) {
     ctx.fillStyle = specks[Math.floor(rng() * specks.length)];
-    ctx.globalAlpha = 0.35 + rng() * 0.5;
-    const sz = 0.9 + rng() * 1.8;
+    ctx.globalAlpha = 0.3 + rng() * 0.48;
+    const sz = 0.9 + rng() * 1.6;
     ctx.fillRect(rng() * S, rng() * S, sz, sz);
   }
   ctx.globalAlpha = 1;
@@ -2422,7 +2592,8 @@ function realFur(ctx, S) {
 }
 
 function realRainbow(ctx, S) {
-  const grad = ctx.createLinearGradient(0, 0, S, S);
+  // Horizontal spectrum bands so curved rainbow strokes bend all 7 colors cleanly along the drawing direction
+  const grad = ctx.createLinearGradient(0, 0, 0, S);
   grad.addColorStop(0, '#ff3b30');
   grad.addColorStop(0.16, '#ff9500');
   grad.addColorStop(0.32, '#ffd60a');
@@ -2524,50 +2695,9 @@ const PAINTERS_BY_STYLE = {
 const PHOTO_TILE_SIZE = 256;
 const PHOTO_BLEND_BAND = 48;
 
-// Photorealistic two-panel texture sheets mapped to each realistic tile
+// Photorealistic two-panel texture sheets mapped to wall/surface realistic tiles
+// (Nature scenes — grass, sky, sand, water, fire, snow, lava — use dedicated 2D side-view painterly renderers)
 const REAL_TILE_PHOTO_SPECS = {
-  grass: {
-    url: '/src/assets/images/real_tiles_grass_sky_1796159431251.jpg',
-    x0: 0.02,
-    x1: 0.48,
-    y0: 0.03,
-    y1: 0.97,
-  },
-  sky: {
-    url: '/src/assets/images/real_tiles_grass_sky_1796159431251.jpg',
-    x0: 0.52,
-    x1: 0.98,
-    y0: 0.03,
-    y1: 0.97,
-  },
-  sand: {
-    url: '/src/assets/images/real_tiles_sand_water_1796159431877.jpg',
-    x0: 0.02,
-    x1: 0.48,
-    y0: 0.03,
-    y1: 0.97,
-  },
-  water: {
-    url: '/src/assets/images/real_tiles_sand_water_1796159431877.jpg',
-    x0: 0.52,
-    x1: 0.98,
-    y0: 0.2,
-    y1: 0.98,
-  },
-  fire: {
-    url: '/src/assets/images/real_tiles_fire_snow_1796159433751.jpg',
-    x0: 0.02,
-    x1: 0.48,
-    y0: 0.03,
-    y1: 0.97,
-  },
-  snow: {
-    url: '/src/assets/images/real_tiles_fire_snow_1796159433751.jpg',
-    x0: 0.52,
-    x1: 0.98,
-    y0: 0.03,
-    y1: 0.97,
-  },
   rocks: {
     url: '/src/assets/images/real_tiles_rocks_bricks_1796159434598.jpg',
     x0: 0.02,
@@ -2595,13 +2725,6 @@ const REAL_TILE_PHOTO_SPECS = {
     url: '/src/assets/images/real_tiles_wood_night_1796159436050.jpg',
     x0: 0.52,
     x1: 0.98,
-    y0: 0.03,
-    y1: 0.97,
-  },
-  lava: {
-    url: '/src/assets/images/real_tiles_lava_ice_1796159436518.jpg',
-    x0: 0.02,
-    x1: 0.48,
     y0: 0.03,
     y1: 0.97,
   },
@@ -2768,6 +2891,8 @@ function loadPhotoSheet(url) {
   return entry;
 }
 
+const BRUSH_STRIP_CACHE = new Map();
+
 function invalidateBrushCachesForTile(tileId, tileStyle) {
   const prefix = `${tileStyle}:${tileId}:`;
   for (const key of Array.from(BRUSH_SCALED_CANVAS_CACHE.keys())) {
@@ -2775,6 +2900,9 @@ function invalidateBrushCachesForTile(tileId, tileStyle) {
   }
   for (const key of Array.from(BRUSH_PATTERN_CACHE.keys())) {
     if (key.startsWith(prefix)) BRUSH_PATTERN_CACHE.delete(key);
+  }
+  for (const key of Array.from(BRUSH_STRIP_CACHE.keys())) {
+    if (key.startsWith(prefix)) BRUSH_STRIP_CACHE.delete(key);
   }
 }
 
@@ -2946,4 +3074,400 @@ export function buildTiledMaskCanvas({
     ctx.restore();
   }
   return out;
+}
+
+/**
+ * Returns a cached 2x-wide horizontal seamless tile strip (2*px x px) so
+ * arc-length texture slicing never needs wrap-around seam splits.
+ */
+function getHorizontalTileStripCanvas(tileId, tileStyle = 'cartoon', targetSize = 128) {
+  const normStyle = normalizeTileStyle(tileStyle);
+  const px = Math.max(32, Math.min(256, Math.round(targetSize)));
+  const cacheKey = `${normStyle}:${tileId}:${px}`;
+  if (BRUSH_STRIP_CACHE.has(cacheKey)) {
+    return BRUSH_STRIP_CACHE.get(cacheKey);
+  }
+  const tile = getScaledTileCanvas(tileId, normStyle, px);
+  const strip = document.createElement('canvas');
+  strip.width = px * 2;
+  strip.height = px;
+  const ctx = strip.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = normStyle !== 'minecraft';
+    ctx.drawImage(tile, 0, 0, px, px);
+    ctx.drawImage(tile, px, 0, px, px);
+  }
+  BRUSH_STRIP_CACHE.set(cacheKey, strip);
+  return strip;
+}
+
+function normalizeAngleDelta(delta) {
+  let d = delta;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/**
+ * Deduplicates near-zero steps and samples a smooth Catmull-Rom curve (when smooth=true)
+ * into dense evenly-spaced points for seamless directional texture ribbon rendering.
+ */
+function sampleStrokePolyline(points, smooth, stepPx) {
+  if (!points || points.length < 2) return [];
+  const raw = [];
+  for (let i = 0; i < points.length; i += 2) {
+    const x = Number(points[i]);
+    const y = Number(points[i + 1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (raw.length === 0) {
+      raw.push([x, y]);
+    } else {
+      const prev = raw[raw.length - 1];
+      if (Math.hypot(x - prev[0], y - prev[1]) >= 0.35) {
+        raw.push([x, y]);
+      }
+    }
+  }
+  if (raw.length <= 1) return raw;
+
+  // Build dense curve points (Catmull-Rom if smooth && >= 3 vertices, else linear)
+  const dense = [raw[0]];
+  const step = Math.max(1.5, stepPx);
+
+  if (!smooth || raw.length === 2) {
+    for (let i = 0; i < raw.length - 1; i++) {
+      const [x0, y0] = raw[i];
+      const [x1, y1] = raw[i + 1];
+      const dist = Math.hypot(x1 - x0, y1 - y0);
+      const n = Math.max(1, Math.ceil(dist / step));
+      for (let k = 1; k <= n; k++) {
+        const t = k / n;
+        dense.push([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]);
+      }
+    }
+    return dense;
+  }
+
+  // Smooth Catmull-Rom interpolation matching Konva's tension ~0.4
+  const tension = 0.42;
+  for (let i = 0; i < raw.length - 1; i++) {
+    const p0 = raw[Math.max(0, i - 1)];
+    const p1 = raw[i];
+    const p2 = raw[i + 1];
+    const p3 = raw[Math.min(raw.length - 1, i + 2)];
+
+    const chord = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const n = Math.max(1, Math.ceil(chord / step));
+
+    // Cubic Bezier control points derived from Catmull-Rom tangents
+    const c1x = p1[0] + ((p2[0] - p0[0]) * tension) / 3;
+    const c1y = p1[1] + ((p2[1] - p0[1]) * tension) / 3;
+    const c2x = p2[0] - ((p3[0] - p1[0]) * tension) / 3;
+    const c2y = p2[1] - ((p3[1] - p1[1]) * tension) / 3;
+
+    for (let k = 1; k <= n; k++) {
+      const t = k / n;
+      const mt = 1 - t;
+      const mt2 = mt * mt;
+      const t2 = t * t;
+      const x =
+        mt2 * mt * p1[0] +
+        3 * mt2 * t * c1x +
+        3 * mt * t2 * c2x +
+        t2 * t * p2[0];
+      const y =
+        mt2 * mt * p1[1] +
+        3 * mt2 * t * c1y +
+        3 * mt * t2 * c2y +
+        t2 * t * p2[1];
+      dense.push([x, y]);
+    }
+  }
+  return dense;
+}
+
+function traceSampledPath(ctx, sampled) {
+  ctx.beginPath();
+  for (let i = 0; i < sampled.length; i++) {
+    const [x, y] = sampled[i];
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+}
+
+/**
+ * Renders a brush stroke or straight line whose texture bends and flows smoothly
+ * along the drawing direction (e.g., rainbow stripes curve with the mouse, wood
+ * grain & water currents follow every curve seamlessly).
+ */
+export function drawDirectionalTexturedStroke(
+  ctx,
+  points,
+  {
+    tileId = 'wood',
+    tileStyle = 'cartoon',
+    strokeWidth = 12,
+    lineStyle = 'normal',
+    glowColor = null,
+    smooth = true,
+    overrideColor = null,
+  } = {},
+) {
+  if (!points || points.length < 2) return;
+  const sw = Math.max(1.5, Number(strokeWidth) || 6);
+  const halfW = sw * 0.5;
+  const normStyle = normalizeTileStyle(tileStyle);
+  const meta = getTileMeta(tileId);
+  const resolvedGlow = glowColor || meta?.fallbackColor || '#38bdf8';
+
+  const stepPx = Math.max(1.8, Math.min(4.2, sw * 0.14));
+  const sampled = sampleStrokePolyline(points, smooth, stepPx);
+  if (sampled.length === 0) return;
+
+  // If a color-cycling animation (rainbow / 2-color fade) temporarily overrides the stroke color
+  if (overrideColor) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = overrideColor;
+    ctx.lineWidth = sw;
+    if (lineStyle === 'glow') {
+      ctx.shadowColor = overrideColor;
+      ctx.shadowBlur = Math.max(10, sw * 2.2);
+    } else if (lineStyle === 'plastic') {
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
+      ctx.shadowBlur = Math.max(4, sw * 0.55);
+      ctx.shadowOffsetX = 1;
+      ctx.shadowOffsetY = Math.max(2, sw * 0.28);
+    }
+    if (sampled.length === 1) {
+      ctx.fillStyle = overrideColor;
+      ctx.beginPath();
+      ctx.arc(sampled[0][0], sampled[0][1], halfW, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      traceSampledPath(ctx, sampled);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    if (lineStyle === 'glow' && sampled.length >= 2) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = Math.max(1.5, sw * 0.3);
+      traceSampledPath(ctx, sampled);
+      ctx.stroke();
+      ctx.restore();
+    } else if (lineStyle === 'plastic' && sampled.length >= 2) {
+      ctx.save();
+      ctx.translate(-Math.max(0.8, sw * 0.14), -Math.max(1, sw * 0.18));
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = Math.max(1.5, sw * 0.27);
+      traceSampledPath(ctx, sampled);
+      ctx.stroke();
+      ctx.restore();
+    }
+    return;
+  }
+
+  const tilePx = 128;
+  const strip = getHorizontalTileStripCanvas(tileId, normStyle, tilePx);
+  const isRainbow = tileId === 'rainbow';
+  // For rainbow, always map ALL spectrum bands across the brush width; for other textures keep crisp 1:1 grain!
+  const uScale = isRainbow ? tilePx / Math.max(48, sw * 2.2) : tilePx / 92;
+  const srcH = isRainbow
+    ? tilePx
+    : Math.min(tilePx, Math.max(18, Math.round(sw * (tilePx / 92))));
+  const srcY = (tilePx - srcH) * 0.5;
+
+  // Underlay shadow/glow pass for Glow & Plastic line styles
+  if (lineStyle === 'glow') {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = resolvedGlow;
+    ctx.shadowBlur = Math.max(10, sw * 2.3);
+    ctx.strokeStyle = resolvedGlow;
+    ctx.lineWidth = Math.max(1, sw * 0.9);
+    if (sampled.length === 1) {
+      ctx.fillStyle = resolvedGlow;
+      ctx.beginPath();
+      ctx.arc(sampled[0][0], sampled[0][1], halfW * 0.92, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      traceSampledPath(ctx, sampled);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (lineStyle === 'plastic') {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
+    ctx.shadowBlur = Math.max(4, sw * 0.55);
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = Math.max(2, sw * 0.28);
+    ctx.strokeStyle = resolvedGlow;
+    ctx.lineWidth = Math.max(1, sw * 0.92);
+    if (sampled.length === 1) {
+      ctx.fillStyle = resolvedGlow;
+      ctx.beginPath();
+      ctx.arc(sampled[0][0], sampled[0][1], halfW * 0.94, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      traceSampledPath(ctx, sampled);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = normStyle !== 'minecraft';
+
+  // Keep upright 2D side-view nature textures (grass, flowers, sky, waves, fire, etc.) standing UP
+  // even when the user draws a meadow or horizon from right to left!
+  const uprightTiles = new Set([
+    'grass',
+    'flowers',
+    'sky',
+    'fire',
+    'snow',
+    'water',
+    'leaves',
+    'sand',
+    'dirt',
+    'lava',
+  ]);
+  const flipY =
+    uprightTiles.has(tileId) &&
+    sampled.length >= 2 &&
+    sampled[sampled.length - 1][0] - sampled[0][0] < -4;
+
+  // Helper to draw a textured circular end-cap oriented along `ang`
+  const drawCap = (cx, cy, ang, arcU) => {
+    const sx = ((arcU % tilePx) + tilePx) % tilePx;
+    const capSrcW = Math.min(tilePx, Math.max(8, sw * uScale));
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    if (flipY) ctx.scale(1, -1);
+    ctx.beginPath();
+    ctx.arc(0, 0, halfW, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(strip, sx, srcY, capSrcW, srcH, -halfW, -halfW, sw, sw);
+    ctx.restore();
+  };
+
+  if (sampled.length === 1) {
+    drawCap(sampled[0][0], sampled[0][1], 0, 0);
+    ctx.restore();
+    return;
+  }
+
+  // Compute initial and final tangents for clean rounded end-caps
+  const startAngle = Math.atan2(
+    sampled[1][1] - sampled[0][1],
+    sampled[1][0] - sampled[0][0],
+  );
+  drawCap(sampled[0][0], sampled[0][1], startAngle, 0);
+
+  let arcLen = 0;
+  let prevAngle = startAngle;
+
+  for (let i = 0; i < sampled.length - 1; i++) {
+    const [x0, y0] = sampled[i];
+    const [x1, y1] = sampled[i + 1];
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const segLen = Math.hypot(dx, dy);
+    if (segLen < 0.05) continue;
+
+    const ang = Math.atan2(dy, dx);
+    const dTheta = normalizeAngleDelta(ang - prevAngle);
+
+    // Smoothly fan texture slices around sharp bends so thick ribbons never gap on outside turns!
+    if (i > 0 && Math.abs(dTheta) > 0.14) {
+      const fanSteps = Math.min(10, Math.ceil(Math.abs(dTheta) / 0.12));
+      const sxCorner = ((arcLen * uScale) % tilePx + tilePx) % tilePx;
+      const fanW = Math.max(2.2, sw * 0.14);
+      const fanSrcW = Math.max(1.5, fanW * uScale);
+      for (let f = 1; f < fanSteps; f++) {
+        const subAng = prevAngle + (dTheta * f) / fanSteps;
+        ctx.save();
+        ctx.translate(x0, y0);
+        ctx.rotate(subAng);
+        if (flipY) ctx.scale(1, -1);
+        ctx.drawImage(
+          strip,
+          sxCorner,
+          srcY,
+          fanSrcW,
+          srcH,
+          -fanW * 0.5,
+          -halfW,
+          fanW,
+          sw,
+        );
+        ctx.restore();
+      }
+    }
+
+    const mx = (x0 + x1) * 0.5;
+    const my = (y0 + y1) * 0.5;
+    const extraOverlap = Math.max(1.4, Math.min(sw * 0.55, Math.abs(dTheta) * halfW * 0.55 + 1.2));
+    const destW = segLen + extraOverlap;
+    const sx = ((arcLen * uScale) % tilePx + tilePx) % tilePx;
+    const srcW = Math.max(1.5, Math.min(tilePx, destW * uScale));
+
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(ang);
+    if (flipY) ctx.scale(1, -1);
+    ctx.drawImage(
+      strip,
+      sx,
+      srcY,
+      srcW,
+      srcH,
+      -destW * 0.5,
+      -halfW,
+      destW,
+      sw,
+    );
+    ctx.restore();
+
+    arcLen += segLen;
+    prevAngle = ang;
+  }
+
+  // End cap smoothly finishes the brush stroke tip
+  const last = sampled[sampled.length - 1];
+  drawCap(last[0], last[1], prevAngle, arcLen * uScale);
+  ctx.restore();
+
+  // Overlay core/highlight pass for Glow & Plastic line styles
+  if (lineStyle === 'glow') {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.lineWidth = Math.max(1.5, sw * 0.28);
+    traceSampledPath(ctx, sampled);
+    ctx.stroke();
+    ctx.restore();
+  } else if (lineStyle === 'plastic') {
+    ctx.save();
+    ctx.translate(-Math.max(0.8, sw * 0.14), -Math.max(1, sw * 0.18));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.lineWidth = Math.max(1.5, sw * 0.26);
+    traceSampledPath(ctx, sampled);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
