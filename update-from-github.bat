@@ -42,8 +42,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/2] Connecting to server - git pull + restart...
-python deploy\server_pull_github.py
+echo [2/2] Connecting to server - fresh clone from GitHub + restart...
+python deploy\server_pull_github.py --fresh
 if errorlevel 1 (
   echo.
   echo ERROR: server update failed.

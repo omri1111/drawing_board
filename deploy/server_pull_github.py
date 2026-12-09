@@ -1,14 +1,21 @@
 """
-SSH to the VPS and make it git pull from GitHub, then restart drawing-board.
+SSH to the VPS and make it sync from GitHub (omri1111/drawing_board), then restart.
 
-Used by update-from-github.bat — the server updates itself (needs GITHUB_TOKEN
-for private repos).
+Used by update-from-github.bat.
+
+Flags:
+  default     soft update (fetch + reset --hard, keep data/, install gallery)
+  --fresh     wipe /opt/drawing_board and clone from GitHub from scratch
+
+Gallery: downloaded from GitHub Release tag gallery-v1 (drawing-assets.tar.gz),
+because the sticker pack is too large for a reliable git push.
 
 Requires: pip install paramiko
 Secrets: deploy/secrets.env
 """
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import shlex
@@ -18,6 +25,8 @@ import paramiko
 
 SECRETS = Path(__file__).resolve().parent / "secrets.env"
 DEFAULT_REPO = "https://github.com/omri1111/drawing_board.git"
+GALLERY_TAG = "gallery-v1"
+GALLERY_ASSET = "drawing-assets.tar.gz"
 
 
 def load_secrets() -> dict[str, str]:
@@ -42,10 +51,7 @@ def load_secrets() -> dict[str, str]:
     if not vals["DE_PASS"]:
         raise SystemExit("Missing DE_PASS in deploy/secrets.env")
     if not vals["GITHUB_TOKEN"]:
-        raise SystemExit(
-            "Missing GITHUB_TOKEN in deploy/secrets.env "
-            "(required for private repo server-side pull)."
-        )
+        raise SystemExit("Missing GITHUB_TOKEN in deploy/secrets.env")
     return vals
 
 
@@ -68,7 +74,7 @@ def run(client: paramiko.SSHClient, cmd: str, timeout: int = 900) -> str:
     err = stderr.read().decode(errors="replace")
     code = stdout.channel.recv_exit_status()
     if out.strip():
-        print(redact(out[-4000:]))
+        print(redact(out[-5000:]))
     if err.strip():
         print(redact(err[-2000:]))
     if code != 0:
@@ -76,17 +82,65 @@ def run(client: paramiko.SSHClient, cmd: str, timeout: int = 900) -> str:
     return out
 
 
+def install_gallery_shell(token: str) -> str:
+    """Bash function: prefer local assets/drawing, else GitHub Release gallery-v1."""
+    return f"""
+install_gallery() {{
+  mkdir -p dist data/rooms
+  if [ -d public ]; then cp -a public/. dist/; fi
+
+  if [ -f assets/drawing/catalog.json ]; then
+    mkdir -p dist/assets
+    rm -rf dist/assets/drawing
+    cp -a assets/drawing dist/assets/drawing
+    echo "Installed gallery from assets/drawing ($(find dist/assets/drawing -type f | wc -l) files)"
+    return 0
+  fi
+
+  echo "==> Downloading gallery from GitHub Release {GALLERY_TAG}/{GALLERY_ASSET}"
+  TMP=/tmp/drawing-assets.tar.gz
+  META=/tmp/drawing-gallery-release.json
+  rm -f "$TMP" "$META"
+  curl -fsSL -H "Authorization: Bearer {token}" -H "Accept: application/vnd.github+json" \
+    -o "$META" "https://api.github.com/repos/omri1111/drawing_board/releases/tags/{GALLERY_TAG}"
+  ASSET_ID=$(python3 -c "import json; d=json.load(open('$META')); print(next(a['id'] for a in d.get('assets',[]) if a.get('name')=='{GALLERY_ASSET}'))")
+  curl -fsSL -L -H "Authorization: Bearer {token}" -H "Accept: application/octet-stream" \
+    -o "$TMP" "https://api.github.com/repos/omri1111/drawing_board/releases/assets/$ASSET_ID"
+  rm -f "$META"
+  mkdir -p assets
+  rm -rf assets/drawing
+  tar -C assets -xzf "$TMP"
+  rm -f "$TMP"
+  test -f assets/drawing/catalog.json
+  mkdir -p dist/assets
+  rm -rf dist/assets/drawing
+  cp -a assets/drawing dist/assets/drawing
+  echo "Installed gallery from release ($(find dist/assets/drawing -type f | wc -l) files)"
+}}
+"""
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="Delete app dir and clone GitHub repo from scratch",
+    )
+    args = parser.parse_args()
     secrets = load_secrets()
+
     app = secrets["REMOTE_DIR"]
     service = secrets["SERVICE_NAME"]
     branch = secrets["GIT_BRANCH"]
     port = secrets["PORT"]
     url = clone_url(secrets)
     safe_repo = secrets["GIT_REPO"]
+    token = secrets["GITHUB_TOKEN"]
+    gallery_fn = install_gallery_shell(token)
 
     print(f"Connecting to {secrets['DE_USER']}@{secrets['DE_HOST']} ...")
-    print(f"Server will pull: {safe_repo} ({branch})")
+    print(f"Repo: {safe_repo}  branch: {branch}  mode: {'FRESH CLONE' if args.fresh else 'update'}")
 
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -101,7 +155,78 @@ def main() -> None:
         auth_timeout=30,
     )
     try:
-        remote_script = f"""
+        if args.fresh:
+            remote_script = f"""
+set -euo pipefail
+APP={shlex.quote(app)}
+BRANCH={shlex.quote(branch)}
+REPO={shlex.quote(url)}
+SERVICE={shlex.quote(service)}
+PORT={shlex.quote(port)}
+SAFE_REPO={shlex.quote(safe_repo)}
+
+export DEBIAN_FRONTEND=noninteractive
+command -v git >/dev/null || apt-get install -y -qq git
+command -v node >/dev/null || {{
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  apt-get install -y -qq nodejs
+}}
+command -v curl >/dev/null || apt-get install -y -qq curl
+command -v python3 >/dev/null || apt-get install -y -qq python3
+
+echo "==> Stopping $SERVICE (if any)"
+systemctl stop "$SERVICE" 2>/dev/null || true
+
+echo "==> Wiping $APP and cloning $SAFE_REPO fresh"
+rm -rf "$APP"
+git clone --branch "$BRANCH" --single-branch "$REPO" "$APP"
+cd "$APP"
+git remote set-url origin "$REPO"
+
+{gallery_fn}
+install_gallery
+
+echo "==> npm install"
+npm install --omit=dev --no-fund --no-audit --legacy-peer-deps
+
+cat > /etc/systemd/system/${{SERVICE}}.service << EOF
+[Unit]
+Description=Draw & Learn collaborative board (port ${{PORT}})
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=$APP
+Environment=PORT=$PORT
+Environment=HOST=0.0.0.0
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node $APP/server/host.mjs
+Restart=on-failure
+RestartSec=3
+User=root
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable "$SERVICE"
+if command -v ufw >/dev/null; then
+  ufw allow ${{PORT}}/tcp comment 'drawing-board' || true
+fi
+
+echo "==> Restart $SERVICE"
+systemctl restart "$SERVICE"
+sleep 1
+systemctl --no-pager --full status "$SERVICE" | head -20
+curl -s -o /dev/null -w "HTTP %{{http_code}}\\n" http://127.0.0.1:${{PORT}}/draw.html || true
+curl -s http://127.0.0.1:${{PORT}}/api/health || true
+echo
+echo "Repo: $SAFE_REPO"
+echo "Commit: $(git rev-parse --short HEAD) $(git log -1 --pretty=%s)"
+echo "READY"
+"""
+        else:
+            remote_script = f"""
 set -euo pipefail
 APP={shlex.quote(app)}
 BRANCH={shlex.quote(branch)}
@@ -117,6 +242,8 @@ command -v node >/dev/null || {{
   apt-get install -y -qq nodejs
 }}
 command -v rsync >/dev/null || apt-get install -y -qq rsync
+command -v curl >/dev/null || apt-get install -y -qq curl
+command -v python3 >/dev/null || apt-get install -y -qq python3
 
 mkdir -p "$APP"
 cd "$APP"
@@ -124,10 +251,6 @@ cd "$APP"
 preserve() {{
   mkdir -p /tmp/drawing_board_preserve
   if [ -d data ]; then cp -a data /tmp/drawing_board_preserve/; fi
-  if [ -d dist/assets ]; then
-    mkdir -p /tmp/drawing_board_preserve/dist
-    cp -a dist/assets /tmp/drawing_board_preserve/dist/
-  fi
 }}
 
 restore() {{
@@ -135,47 +258,32 @@ restore() {{
     rm -rf data
     cp -a /tmp/drawing_board_preserve/data .
   fi
-  if [ -d /tmp/drawing_board_preserve/dist/assets ]; then
-    mkdir -p dist
-    rm -rf dist/assets
-    cp -a /tmp/drawing_board_preserve/dist/assets dist/
-  fi
   rm -rf /tmp/drawing_board_preserve
 }}
 
+{gallery_fn}
+
 if [ ! -d .git ]; then
-  echo "==> First time: cloning $SAFE_REPO into $APP"
+  echo "==> No git repo yet; cloning $SAFE_REPO"
   preserve
   rm -rf /tmp/drawing_board_clone
   git clone --branch "$BRANCH" --single-branch "$REPO" /tmp/drawing_board_clone
-  rsync -a --delete \\
-    --exclude data \\
-    --exclude dist/assets \\
-    --exclude node_modules \\
-    --exclude .env \\
+  rsync -a --delete --exclude data --exclude dist --exclude node_modules --exclude .env --exclude assets \\
     /tmp/drawing_board_clone/ "$APP/"
   rm -rf /tmp/drawing_board_clone
   restore
 else
-  echo "==> Pulling latest $BRANCH from GitHub ($SAFE_REPO)"
+  echo "==> Soft update from $SAFE_REPO"
   preserve
-  git remote set-url origin "$REPO" 2>/dev/null || git remote add origin "$REPO"
+  git remote set-url origin "$REPO"
   git fetch --prune origin
   git checkout "$BRANCH"
   git reset --hard "origin/$BRANCH"
   restore
 fi
 
-# Keep origin URL tokenized for future pulls on the server itself
 git remote set-url origin "$REPO"
-
-echo "==> Sync public UI into dist/"
-mkdir -p dist data/rooms
-if [ -d public ]; then
-  cp -a public/. dist/
-fi
-
-echo "==> npm install"
+install_gallery
 npm install --omit=dev --no-fund --no-audit --legacy-peer-deps
 
 if [ ! -f /etc/systemd/system/${{SERVICE}}.service ]; then
@@ -206,13 +314,13 @@ if command -v ufw >/dev/null; then
   ufw allow ${{PORT}}/tcp comment 'drawing-board' || true
 fi
 
-echo "==> Restart $SERVICE"
 systemctl restart "$SERVICE"
 sleep 1
 systemctl --no-pager --full status "$SERVICE" | head -20
 curl -s -o /dev/null -w "HTTP %{{http_code}}\\n" http://127.0.0.1:${{PORT}}/draw.html || true
+curl -s http://127.0.0.1:${{PORT}}/api/health || true
 echo
-echo "Commit: $(git rev-parse --short HEAD)"
+echo "Commit: $(git rev-parse --short HEAD) $(git log -1 --pretty=%s)"
 echo "READY"
 """
         run(client, remote_script, timeout=900)
@@ -220,11 +328,9 @@ echo "READY"
         client.close()
 
     host = secrets["DE_HOST"]
-    port = secrets["PORT"]
     print()
-    print("Server updated from GitHub.")
-    print(f"  http://{host}:{port}/draw.html?st=maya&role=admin")
-    print(f"  http://{host}:{port}/draw.html?st=maya&role=student")
+    print("Done.")
+    print(f"  http://{host}:{secrets['PORT']}/draw.html?st=maya&role=admin")
 
 
 if __name__ == "__main__":

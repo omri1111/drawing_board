@@ -8,3 +8,6 @@ coverage/
 !.env.example
 deploy/secrets.env
 deploy/_*.py
+
+# Large sticker gallery lives in GitHub Release gallery-v1 (not in git)
+assets/

@@ -10,8 +10,8 @@
 What happens:
 
 1. Your PC SSHs to `217.114.43.234`
-2. Server runs `git fetch` + `git reset --hard origin/main`
-3. Copies `public/` → `dist/`, `npm install`, restarts `drawing-board`
+2. Server runs `git fetch` + `git reset --hard origin/main` (or `--fresh` clone)
+3. Copies `public/` → `dist/`, downloads sticker gallery from GitHub Release `gallery-v1`, `npm install`, restarts `drawing-board`
 
 Live:
 
@@ -20,5 +20,7 @@ Live:
 
 ## Notes
 
-- Sticker assets (`dist/assets/drawing`) and room data (`data/`) are preserved
+- Sticker gallery (~130MB) is published as GitHub Release `gallery-v1` / `drawing-assets.tar.gz` (too large for a reliable git push)
+- On deploy, the server downloads that release into `dist/assets/drawing`
+- Room data (`data/`) is preserved across soft updates
 - `secrets.env` is gitignored — never commit tokens or passwords
